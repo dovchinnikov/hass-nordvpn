@@ -74,7 +74,7 @@ async def async_setup_entry(
 
 
 class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
-    """Connect or disconnect, with state confirmed by the daemon."""
+    """Connect, cancel or disconnect, with state confirmed by the daemon."""
 
     _attr_translation_key = "connection"
     _attr_icon = "mdi:vpn"
@@ -84,11 +84,11 @@ class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Only a confirmed active tunnel is on."""
+        """Keep a connecting tunnel on so it can be switched off to cancel."""
         state = self.coordinator.data.status.state
         if state == ConnectionState.UNKNOWN:
             return None
-        return state == ConnectionState.CONNECTED
+        return state in {ConnectionState.CONNECTING, ConnectionState.CONNECTED}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_connected(True)

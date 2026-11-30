@@ -85,11 +85,12 @@ _SETTING_COMMANDS = {
 }
 
 
-# Only method-specific, documented results are accepted. 3073 means a paused
-# connection was successfully cancelled by Disconnect, despite its error range.
-_CONNECT_RESULTS = {1001, 1002, 2000}
+# Only method-specific, documented results are accepted. Connect returns 1003
+# when cancelled; pushed state still determines whether a tunnel is active.
+# 3073 means a paused connection was successfully cancelled by Disconnect.
+_CONNECT_RESULTS = {1001, 1002, 1003, 2000}
 
-_CONNECT_FINAL = {1002, 2000}
+_CONNECT_FINAL = {1002, 1003, 2000}
 
 _DISCONNECT_RESULTS = {1003, 1010, 2003, 3073}
 
@@ -180,6 +181,11 @@ class NordVPNClient:
         )
         self._disconnect = self._channel.unary_stream(
             "/pb.Daemon/Disconnect",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.Payload.FromString,
+        )
+        self._connect_cancel = self._channel.unary_unary(
+            "/pb.Daemon/ConnectCancel",
             request_serializer=pb.Empty.SerializeToString,
             response_deserializer=pb.Payload.FromString,
         )
@@ -393,6 +399,17 @@ class NordVPNClient:
         if kind == "version_health":
             return NordVPNVersionEvent()
         return None
+
+    async def async_cancel_connect(self) -> None:
+        """Interrupt the daemon's pending connection without waiting for Connect."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        try:
+            response = await self._connect_cancel(pb.Empty(), timeout=_COMMAND_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"ConnectCancel RPC failed ({err.code().name})") from err
+        if response.type not in {1000, 2000}:
+            raise NordVPNCommandError(response.type)
 
     async def async_set_connected(self, connected: bool, *, server_tag: str | None = None) -> None:
         """Consume and validate the entire server stream with a deadline."""

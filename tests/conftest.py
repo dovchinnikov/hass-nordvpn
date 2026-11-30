@@ -104,6 +104,10 @@ class FakeDaemon:
     preamble: list[pb.AppState] = field(default_factory=list)
     connect_codes: list[int] = field(default_factory=lambda: [1001, 1002])
     disconnect_codes: list[int] = field(default_factory=lambda: [1003])
+    cancel_code: int = 1000
+    cancel_error: grpc.StatusCode | None = None
+    connect_pending: bool = False
+    connect_interrupted: asyncio.Event = field(default_factory=asyncio.Event)
     calls: list[str] = field(default_factory=list)
     started: asyncio.Event = field(default_factory=asyncio.Event)
     cancelled: asyncio.Event = field(default_factory=asyncio.Event)
@@ -215,6 +219,11 @@ class FakeDaemon:
                         ),
                         "Disconnect": grpc.unary_stream_rpc_method_handler(
                             self.disconnect,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.Payload.SerializeToString,
+                        ),
+                        "ConnectCancel": grpc.unary_unary_rpc_method_handler(
+                            self.connect_cancel,
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.Payload.SerializeToString,
                         ),
@@ -412,8 +421,25 @@ class FakeDaemon:
     async def connect(self, request, context):
         assert request.server_group == ""
         self.connect_requests.append(request.server_tag)
+        if self.connect_pending:
+            self.calls.append("Connect")
+            self.push_state(pb.CONNECTING)
+            self.started.set()
+            yield pb.Payload(type=1001)
+            await self.connect_interrupted.wait()
+            self.push_state(pb.DISCONNECTED)
+            yield pb.Payload(type=1003)
+            return
         async for response in self.command(True, context):
             yield response
+
+    async def connect_cancel(self, request, context):
+        self.calls.append("ConnectCancel")
+        if self.cancel_error:
+            await context.abort(self.cancel_error, "test cancel error")
+        if self.cancel_code == 1000:
+            self.connect_interrupted.set()
+        return pb.Payload(type=self.cancel_code)
 
     async def disconnect(self, request, context):
         async for response in self.command(False, context):

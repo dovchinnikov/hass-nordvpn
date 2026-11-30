@@ -50,7 +50,7 @@ async def test_already_connecting(client, daemon):
     await client.async_set_connected(True)
 
 
-@pytest.mark.parametrize("code", [0, 1003, 3000, 3001, 3008, 3052, 3076, 9999])
+@pytest.mark.parametrize("code", [0, 3000, 3001, 3008, 3052, 3076, 9999])
 async def test_application_errors(client, daemon, code):
     daemon.connect_codes = [1001, code]
     with pytest.raises(NordVPNCommandError) as error:
@@ -69,6 +69,38 @@ async def test_disconnect_rejected(client, daemon):
     daemon.disconnect_codes = [3000]
     with pytest.raises(NordVPNCommandError):
         await client.async_set_connected(False)
+
+
+async def test_cancelled_connect_is_normal_completion(client, daemon):
+    daemon.connect_codes = [1001, 1003]
+    await client.async_set_connected(True)
+
+
+@pytest.mark.parametrize("code", [1000, 2000])
+async def test_cancel_connect_results(client, daemon, code):
+    daemon.cancel_code = code
+    await client.async_cancel_connect()
+    assert daemon.calls == ["ConnectCancel"]
+
+
+@pytest.mark.parametrize("code", [0, 1001, 1003, 3000, 3001, 9999])
+async def test_cancel_connect_rejected(client, daemon, code):
+    daemon.cancel_code = code
+    with pytest.raises(NordVPNCommandError) as error:
+        await client.async_cancel_connect()
+    assert error.value.code == code
+
+
+async def test_cancel_connect_transport_error(client, daemon):
+    daemon.cancel_error = grpc.StatusCode.UNAVAILABLE
+    with pytest.raises(NordVPNConnectionError, match="ConnectCancel.*UNAVAILABLE"):
+        await client.async_cancel_connect()
+
+
+async def test_cancel_connect_closed_client(client):
+    await client.async_close()
+    with pytest.raises(NordVPNConnectionError, match="closed"):
+        await client.async_cancel_connect()
 
 
 @pytest.mark.parametrize("status", [grpc.StatusCode.PERMISSION_DENIED, grpc.StatusCode.UNAVAILABLE])

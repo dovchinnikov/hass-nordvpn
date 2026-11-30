@@ -2,6 +2,7 @@
 
 """Set up, retry, unload and close owned resources."""
 
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 import grpc
@@ -10,6 +11,57 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.nordvpn import async_setup_entry, async_unload_entry
+
+
+async def test_switch_service_can_interrupt_connecting(hass, daemon, wait_until):
+    """A second HA switch action cancels a still-running turn-on action."""
+    from homeassistant import config_entries
+
+    daemon.connect_pending = True
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": daemon.socket_path},
+    )
+    entry = result["result"]
+    await hass.async_block_till_done()
+    connect = asyncio.create_task(
+        hass.services.async_call(
+            "switch",
+            "turn_on",
+            {"entity_id": "switch.nordvpn_connection"},
+            blocking=True,
+        )
+    )
+    try:
+        await wait_until(
+            lambda: (
+                hass.states.get("sensor.nordvpn_connection").state == "connecting"
+                and hass.states.get("switch.nordvpn_connection").state == "on"
+            )
+        )
+        assert not connect.done()
+        await asyncio.wait_for(
+            hass.services.async_call(
+                "switch",
+                "turn_off",
+                {"entity_id": "switch.nordvpn_connection"},
+                blocking=True,
+            ),
+            1,
+        )
+        await asyncio.wait_for(connect, 1)
+        await wait_until(
+            lambda: (
+                hass.states.get("sensor.nordvpn_connection").state == "disconnected"
+                and hass.states.get("switch.nordvpn_connection").state == "off"
+            )
+        )
+        assert "ConnectCancel" in daemon.calls
+    finally:
+        connect.cancel()
+        await asyncio.gather(connect, return_exceptions=True)
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_setup_unload_read_only(hass, entry, daemon, wait_until):

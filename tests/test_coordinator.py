@@ -141,6 +141,54 @@ async def test_commands_serialized(hass, entry, client, daemon):
     await coordinator.async_shutdown()
 
 
+async def test_off_interrupts_pending_connect(hass, entry, client, daemon, wait_until):
+    daemon.connect_pending = True
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    connect = asyncio.create_task(coordinator.async_set_connected(True))
+    try:
+        await wait_until(lambda: coordinator.data.status.state == ConnectionState.CONNECTING)
+        assert not connect.done()
+        await asyncio.wait_for(coordinator.async_set_connected(False), 1)
+        await asyncio.wait_for(connect, 1)
+        await wait_until(lambda: coordinator.data.status.state == ConnectionState.DISCONNECTED)
+        assert [call for call in daemon.calls if call in {"Connect", "ConnectCancel", "Disconnect"}] == [
+            "Connect",
+            "ConnectCancel",
+            "Disconnect",
+        ]
+        assert coordinator.last_update_success
+    finally:
+        connect.cancel()
+        await asyncio.gather(connect, return_exceptions=True)
+        await coordinator.async_shutdown()
+
+
+@pytest.mark.parametrize("cancel_code", [1000, 2000])
+async def test_off_cancels_external_connect_and_handles_finished_race(hass, entry, client, daemon, wait_until, cancel_code):
+    daemon.state = 2
+    daemon.cancel_code = cancel_code
+    daemon.finish_state = 1
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    await coordinator.async_set_connected(False)
+    await wait_until(lambda: coordinator.data.status.state == ConnectionState.DISCONNECTED)
+    assert [call for call in daemon.calls if call in {"ConnectCancel", "Disconnect"}] == ["ConnectCancel", "Disconnect"]
+    await coordinator.async_shutdown()
+
+
+async def test_cancel_rejection_keeps_connecting(hass, entry, client, daemon):
+    daemon.state = 2
+    daemon.cancel_code = 3000
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_set_connected(False)
+    assert coordinator.data.status.state == ConnectionState.CONNECTING
+    assert "Disconnect" not in daemon.calls
+    await coordinator.async_shutdown()
+
+
 async def test_shutdown_cancels_pending_reconnect(hass, entry, client, daemon, wait_until, monkeypatch):
     monkeypatch.setattr(coordinator_module, "_RECONNECT_INITIAL_DELAY", 60)
     coordinator = NordVPNCoordinator(hass, entry, client)

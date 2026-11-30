@@ -370,19 +370,24 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
 
     async def async_set_connected(self, connected: bool) -> None:
         """Send a command; pushed daemon state remains the source of truth."""
-        async with self._command_lock:
-            try:
+        try:
+            if not connected and self.data.status.state == ConnectionState.CONNECTING:
+                # Connect holds the command lock until its stream completes.
+                # Interrupt it first, including connections started outside HA.
+                await self.client.async_cancel_connect()
+            async with self._command_lock:
                 if connected and self.data.selected_country is not None:
                     tag = self._destination_tag(self.data.selected_country, self.data.selected_city)
                     await self.client.async_set_connected(True, server_tag=tag)
                 else:
+                    # Disconnect also handles a connect that won the cancel race.
                     await self.client.async_set_connected(connected)
-            except NordVPNError as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="command_failed",
-                    translation_placeholders={"error": str(err)},
-                ) from err
+        except NordVPNError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
     async def async_set_setting(self, setting: NordVPNSetting, enabled: bool) -> None:
         """Serialize settings with connection commands; leave state to push updates."""
