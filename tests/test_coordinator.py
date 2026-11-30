@@ -13,11 +13,12 @@ from custom_components.nordvpn._daemon_models import ConnectionState
 from custom_components.nordvpn.coordinator import NordVPNCoordinator
 
 
-async def test_external_push_without_polling(hass, entry, client, daemon, wait_until):
+async def test_external_push_with_shared_monitoring(hass, entry, client, daemon, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
-    assert coordinator.data == ConnectionState.DISCONNECTED
+    assert coordinator.data.status.state == ConnectionState.DISCONNECTED
     assert coordinator.update_interval is None
+    assert coordinator.monitoring.update_interval.total_seconds() == 10
     for state, expected in [
         (2, "connecting"),
         (3, "connected"),
@@ -25,9 +26,14 @@ async def test_external_push_without_polling(hass, entry, client, daemon, wait_u
         (1, "disconnected"),
     ]:
         daemon.push_state(state)
-        await wait_until(lambda expected=expected: coordinator.data == expected)
+        await wait_until(lambda expected=expected: coordinator.data.status.state == expected)
     await coordinator.async_refresh()
-    assert daemon.calls == ["SubscribeToStateChanges"]
+    assert daemon.connection_calls.count("SubscribeToStateChanges") == 1
+    assert set(daemon.connection_calls) <= {
+        "SubscribeToStateChanges",
+        "Settings",
+        "Status",
+    }
     await coordinator.async_shutdown()
     await wait_until(lambda: not daemon.subscribers)
 
@@ -42,12 +48,16 @@ async def test_stream_loss_and_recovery(hass, entry, client, daemon, wait_until,
     await wait_until(lambda: not coordinator.last_update_success)
     await coordinator.async_refresh()
     assert not coordinator.last_update_success
-    await wait_until(lambda: len(daemon.calls) >= 2)
+    await wait_until(lambda: len(daemon.connection_calls) >= 2)
     daemon.state = 3
     daemon.subscription_error = None
     await wait_until(lambda: coordinator.last_update_success)
-    assert coordinator.data == ConnectionState.CONNECTED
-    assert set(daemon.calls) == {"SubscribeToStateChanges"}
+    assert coordinator.data.status.state == ConnectionState.CONNECTED
+    assert set(daemon.connection_calls) <= {
+        "SubscribeToStateChanges",
+        "Settings",
+        "Status",
+    }
     await coordinator.async_shutdown()
 
 
@@ -61,7 +71,7 @@ async def test_daemon_restarts_on_same_socket(hass, entry, client, daemon, wait_
     daemon.state = 4
     await daemon.async_start()
     await wait_until(lambda: coordinator.last_update_success, seconds=5)
-    assert coordinator.data == ConnectionState.PAUSED
+    assert coordinator.data.status.state == ConnectionState.PAUSED
     await coordinator.async_shutdown()
 
 
@@ -72,8 +82,11 @@ async def test_failed_command_preserves_actual_connection(hass, entry, client, d
     daemon.connect_codes = [3000]
     with pytest.raises(HomeAssistantError):
         await coordinator.async_set_connected(True)
-    assert coordinator.data == ConnectionState.CONNECTED
-    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    assert coordinator.data.status.state == ConnectionState.CONNECTED
+    assert [call for call in daemon.connection_calls if call not in {"Settings", "Status"}] == [
+        "SubscribeToStateChanges",
+        "Connect",
+    ]
     await coordinator.async_shutdown()
 
 
@@ -81,12 +94,15 @@ async def test_command_does_not_guess_state(hass, entry, client, daemon, wait_un
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
     await coordinator.async_set_connected(True)
-    assert coordinator.data == ConnectionState.DISCONNECTED
+    assert coordinator.data.status.state == ConnectionState.DISCONNECTED
     daemon.push_state(2)
-    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTING)
+    await wait_until(lambda: coordinator.data.status.state == ConnectionState.CONNECTING)
     daemon.push_state(3)
-    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTED)
-    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    await wait_until(lambda: coordinator.data.status.state == ConnectionState.CONNECTED)
+    assert [call for call in daemon.connection_calls if call not in {"Settings", "Status"}] == [
+        "SubscribeToStateChanges",
+        "Connect",
+    ]
     await coordinator.async_shutdown()
 
 
@@ -100,9 +116,12 @@ async def test_cancelled_command_keeps_subscription(hass, entry, client, daemon,
     with pytest.raises(asyncio.CancelledError):
         await task
     daemon.push_state(3)
-    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTED)
+    await wait_until(lambda: coordinator.data.status.state == ConnectionState.CONNECTED)
     assert coordinator.last_update_success
-    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    assert [call for call in daemon.connection_calls if call not in {"Settings", "Status"}] == [
+        "SubscribeToStateChanges",
+        "Connect",
+    ]
     await coordinator.async_shutdown()
 
 
@@ -114,7 +133,11 @@ async def test_commands_serialized(hass, entry, client, daemon):
         coordinator.async_set_connected(True),
         coordinator.async_set_connected(False),
     )
-    assert daemon.calls == ["SubscribeToStateChanges", "Connect", "Disconnect"]
+    assert [call for call in daemon.connection_calls if call not in {"Settings", "Status"}] == [
+        "SubscribeToStateChanges",
+        "Connect",
+        "Disconnect",
+    ]
     await coordinator.async_shutdown()
 
 
@@ -128,4 +151,9 @@ async def test_shutdown_cancels_pending_reconnect(hass, entry, client, daemon, w
     await coordinator.async_shutdown()
     assert task.done()
     assert coordinator._states is None
-    assert daemon.calls == ["SubscribeToStateChanges"]
+    assert daemon.connection_calls.count("SubscribeToStateChanges") == 1
+    assert set(daemon.connection_calls) <= {
+        "SubscribeToStateChanges",
+        "Settings",
+        "Status",
+    }

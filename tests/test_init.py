@@ -28,15 +28,17 @@ async def test_setup_unload_read_only(hass, entry, daemon, wait_until):
     assert entry.runtime_data.client._closed
     assert task.done()
     await wait_until(lambda: not daemon.subscribers)
-    assert daemon.calls == ["SubscribeToStateChanges"]
+    assert daemon.connection_calls == ["SubscribeToStateChanges", "Settings"]
 
 
 async def test_initial_read_failure_closes_channel(hass, entry, daemon, client):
     object.__setattr__(entry, "state", ConfigEntryState.SETUP_IN_PROGRESS)
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
-    with patch("custom_components.nordvpn.NordVPNClient", return_value=client):
-        with pytest.raises(ConfigEntryNotReady):
-            await async_setup_entry(hass, entry)
+    with (
+        patch("custom_components.nordvpn.NordVPNClient", return_value=client),
+        pytest.raises(ConfigEntryNotReady),
+    ):
+        await async_setup_entry(hass, entry)
     assert client._closed
 
 
@@ -53,7 +55,7 @@ async def test_unload_failure_retains_subscription(hass, entry, daemon, wait_unt
         assert not await async_unload_entry(hass, entry)
     assert not entry.runtime_data.client._closed
     daemon.push_state(3)
-    await wait_until(lambda: entry.runtime_data.data == "connected")
+    await wait_until(lambda: entry.runtime_data.data.status.state == "connected")
     await entry.runtime_data.async_shutdown()
     await entry.runtime_data.client.async_close()
 
@@ -77,11 +79,16 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     assert entry.state == ConfigEntryState.LOADED
     registry = entity_registry.async_get(hass)
     entities = entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 2
-    assert {entity.domain for entity in entities} == {"sensor", "switch"}
+    assert len(entities) == 17
+    assert {entity.domain for entity in entities} == {
+        "sensor",
+        "switch",
+        "binary_sensor",
+    }
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1
     assert all(hass.states.get(entity.entity_id) is not None for entity in entities)
+    controls = [entity for entity in entities if entity.unique_id in {f"{entry.entry_id}_connection", f"{entry.entry_id}_status"}]
     original_ids = {entity.unique_id for entity in entities}
     original_task = entry.runtime_data._state_task
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -89,15 +96,21 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     assert original_task.done()
     assert {entity.unique_id for entity in entity_registry.async_entries_for_config_entry(registry, entry.entry_id)} == original_ids
     daemon.push_state(3)
-    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in entities} == {"on", "connected"})
+    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in controls} == {"on", "connected"})
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
-    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in entities} == {"unavailable"})
+    await wait_until(
+        lambda: {hass.states.get(entity.entity_id).state for entity in entities if entity.domain != "binary_sensor"} == {"unavailable"}
+    )
     daemon.state = 4
     daemon.subscription_error = None
-    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in entities} == {"off", "paused"})
+    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in controls} == {"off", "paused"})
     client = entry.runtime_data.client
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert client._closed
     await wait_until(lambda: not daemon.subscribers)
-    assert set(daemon.calls) == {"SubscribeToStateChanges"}
+    assert set(daemon.connection_calls) <= {
+        "SubscribeToStateChanges",
+        "Settings",
+        "Status",
+    }

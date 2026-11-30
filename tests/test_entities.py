@@ -1,12 +1,16 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""Exactly two entities sharing a stable software device."""
+"""Connection controls and monitoring share a stable software device."""
 
 import pytest
 
-from custom_components.nordvpn._daemon_models import ConnectionState
-from custom_components.nordvpn.coordinator import NordVPNCoordinator
-from custom_components.nordvpn.sensor import NordVPNConnectionStateSensor
+from custom_components.nordvpn._daemon_models import (
+    ConnectionState,
+    NordVPNSettings,
+    NordVPNStatus,
+)
+from custom_components.nordvpn.coordinator import NordVPNCoordinator, NordVPNData
+from custom_components.nordvpn.sensor import SENSORS, NordVPNSensor
 from custom_components.nordvpn.switch import NordVPNConnectionSwitch
 
 
@@ -22,18 +26,19 @@ from custom_components.nordvpn.switch import NordVPNConnectionSwitch
 )
 async def test_entities_states_and_identity(hass, entry, client, state, is_on):
     coordinator = NordVPNCoordinator(hass, entry, client)
-    coordinator.async_set_updated_data(ConnectionState(state))
+    coordinator.async_set_updated_data(NordVPNData(NordVPNStatus(ConnectionState(state)), NordVPNSettings("NordLynx")))
     switch = NordVPNConnectionSwitch(coordinator)
-    sensor = NordVPNConnectionStateSensor(coordinator)
+    sensor = NordVPNSensor(coordinator, next(item for item in SENSORS if item.key == "status"))
     assert switch.is_on is is_on
     assert sensor.native_value == state
     assert switch.device_info == sensor.device_info
     assert switch.device_info["identifiers"] == {("nordvpn", entry.entry_id)}
     assert switch.unique_id == f"{entry.entry_id}_connection"
-    assert sensor.unique_id == f"{entry.entry_id}_connection_state"
+    assert sensor.unique_id == f"{entry.entry_id}_status"
     assert sensor.device_class == "enum"
     assert set(sensor.options) == set(ConnectionState)
-    assert switch.available and sensor.available
+    assert switch.available
+    assert sensor.available is (state != "unknown")
     coordinator.last_update_success = False
     assert not switch.available and not sensor.available
     await coordinator.async_shutdown()
@@ -49,5 +54,9 @@ async def test_switch_commands_receive_pushed_state(hass, entry, client, daemon,
     daemon.finish_state = 1
     await switch.async_turn_off()
     await wait_until(lambda: not switch.is_on)
-    assert daemon.calls == ["SubscribeToStateChanges", "Connect", "Disconnect"]
+    assert [call for call in daemon.connection_calls if call not in {"Settings", "Status"}] == [
+        "SubscribeToStateChanges",
+        "Connect",
+        "Disconnect",
+    ]
     await coordinator.async_shutdown()

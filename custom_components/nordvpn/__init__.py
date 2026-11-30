@@ -10,13 +10,13 @@ from ._transport import NordVPNClient
 from .const import CONF_SOCKET_PATH
 from .coordinator import NordVPNCoordinator
 
-PLATFORMS = (Platform.SENSOR, Platform.SWITCH)
+PLATFORMS = (Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR)
 
 type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> bool:
-    """Subscribe to read-only state and set up the two entities."""
+    """Read daemon state and set up connection and monitoring entities."""
     client = NordVPNClient(entry.data[CONF_SOCKET_PATH])
     coordinator = NordVPNCoordinator(hass, entry, client)
     try:

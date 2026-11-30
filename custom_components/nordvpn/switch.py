@@ -36,7 +36,7 @@ class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
     @property
     def is_on(self) -> bool | None:
         """Only a confirmed active tunnel is on."""
-        state = self.coordinator.data
+        state = self.coordinator.data.status.state
         if state == ConnectionState.UNKNOWN:
             return None
         return state == ConnectionState.CONNECTED

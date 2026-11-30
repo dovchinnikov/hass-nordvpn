@@ -12,8 +12,13 @@ First adapted on 2026-11-30, `nordvpn.proto` is a reduced, wire-compatible
 subset of the following upstream files, listed relative to the upstream
 repository root:
 
+- `protobuf/daemon/account.proto`
 - `protobuf/daemon/common.proto`
+- `protobuf/daemon/config/vpn_protocol.proto`
 - `protobuf/daemon/connect.proto`
+- `protobuf/daemon/login.proto`
+- `protobuf/daemon/ping.proto`
+- `protobuf/daemon/settings.proto`
 - `protobuf/daemon/state.proto`
 - `protobuf/daemon/status.proto`
 

@@ -7,14 +7,15 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import NordVPNCoordinator
+from .monitoring import NordVPNMonitoringCoordinator
 
 
-class NordVPNEntity(CoordinatorEntity[NordVPNCoordinator]):
+class NordVPNEntity(CoordinatorEntity[NordVPNCoordinator | NordVPNMonitoringCoordinator]):
     """Represent one part of the NordVPN software device."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: NordVPNCoordinator, key: str) -> None:
+    def __init__(self, coordinator: NordVPNCoordinator | NordVPNMonitoringCoordinator, key: str) -> None:
         super().__init__(coordinator)
         assert coordinator.config_entry is not None
         entry_id = coordinator.config_entry.entry_id

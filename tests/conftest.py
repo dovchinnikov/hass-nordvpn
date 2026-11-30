@@ -27,10 +27,38 @@ from custom_components.nordvpn.const import CONF_SOCKET_PATH, DOMAIN
 
 @dataclass
 class FakeDaemon:
-    """Serve command RPCs and pushed events; no Status RPC is registered."""
+    """Serve read-only snapshots, command RPCs and pushed events."""
 
     socket_path: str
     state: int = pb.DISCONNECTED
+    details: dict = field(default_factory=dict)
+    protocol: int = pb.VPN_PROTOCOL_NORDLYNX
+    logged_in: bool = True
+    login_status_code: int = 0
+    account_code: int = 1000
+    account_details: dict = field(
+        default_factory=lambda: {
+            "email": "owner@example.test",
+            "username": "owner",
+            "subscription_expires_at": "2027-12-01T00:00:00Z",
+            "mfa_status": pb.ENABLED,
+            "created_on": "2020-01-01T00:00:00Z",
+            "dedicated_ip_status": 3020,
+            "dedicated_server_status": 3020,
+        }
+    )
+    account_delay: float = 0
+    account_error: grpc.StatusCode | None = None
+    login_error: grpc.StatusCode | None = None
+    version_error: grpc.StatusCode | None = None
+    version_code: int = 3015
+    version_major: int = 6
+    version_minor: int = 1
+    version_patch: int = 0
+    version_metadata: str = ""
+    settings_code: int = 1000
+    status_error: grpc.StatusCode | None = None
+    status_delay: float = 0
     subscription_error: grpc.StatusCode | None = None
     command_error: grpc.StatusCode | None = None
     snapshot_delay: float = 0
@@ -57,6 +85,31 @@ class FakeDaemon:
                             self.subscribe,
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.AppState.SerializeToString,
+                        ),
+                        "Status": grpc.unary_unary_rpc_method_handler(
+                            self.status,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.StatusResponse.SerializeToString,
+                        ),
+                        "Settings": grpc.unary_unary_rpc_method_handler(
+                            self.settings,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.SettingsResponse.SerializeToString,
+                        ),
+                        "IsLoggedIn": grpc.unary_unary_rpc_method_handler(
+                            self.is_logged_in,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.IsLoggedInResponse.SerializeToString,
+                        ),
+                        "AccountInfo": grpc.unary_unary_rpc_method_handler(
+                            self.account_info,
+                            request_deserializer=pb.AccountRequest.FromString,
+                            response_serializer=pb.AccountResponse.SerializeToString,
+                        ),
+                        "Ping": grpc.unary_unary_rpc_method_handler(
+                            self.ping,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.PingResponse.SerializeToString,
                         ),
                         "Connect": grpc.unary_stream_rpc_method_handler(
                             self.connect,
@@ -87,7 +140,7 @@ class FakeDaemon:
             for event in self.preamble:
                 yield event
             if self.initial_state:
-                yield pb.AppState(connection_status=pb.StatusResponse(state=self.state))
+                yield pb.AppState(connection_status=self.status_response())
             while True:
                 event = await queue.get()
                 if event is None:
@@ -104,7 +157,73 @@ class FakeDaemon:
 
     def push_state(self, state: int) -> None:
         self.state = state
-        self.publish(pb.AppState(connection_status=pb.StatusResponse(state=state)))
+        self.publish(pb.AppState(connection_status=self.status_response()))
+
+    def status_response(self):
+        return pb.StatusResponse(state=self.state, **self.details)
+
+    async def status(self, request, context):
+        self.calls.append("Status")
+        response = self.status_response()
+        if self.status_delay:
+            await asyncio.sleep(self.status_delay)
+        if self.status_error:
+            await context.abort(self.status_error, "test status error")
+        return response
+
+    async def settings(self, request, context):
+        self.calls.append("Settings")
+        return pb.SettingsResponse(type=self.settings_code, data=pb.Settings(vpn_protocol=self.protocol))
+
+    def push_settings(self, protocol):
+        self.protocol = protocol
+        self.publish(pb.AppState(settings_change=pb.Settings(vpn_protocol=protocol)))
+
+    @property
+    def connection_calls(self):
+        return [call for call in self.calls if call not in {"IsLoggedIn", "AccountInfo", "Ping"}]
+
+    async def is_logged_in(self, request, context):
+        self.calls.append("IsLoggedIn")
+        if self.login_error:
+            await context.abort(self.login_error, "test login error")
+        return pb.IsLoggedInResponse(is_logged_in=self.logged_in, status=self.login_status_code)
+
+    async def account_info(self, request, context):
+        assert request.full
+        self.calls.append("AccountInfo")
+        response = pb.AccountResponse(type=self.account_code, **self.account_details)
+        if self.account_delay:
+            await asyncio.sleep(self.account_delay)
+        if self.account_error:
+            await context.abort(self.account_error, "test account error")
+        return response
+
+    async def ping(self, request, context):
+        self.calls.append("Ping")
+        if self.version_error:
+            await context.abort(self.version_error, "test version error")
+        return pb.PingResponse(
+            type=self.version_code,
+            major=self.version_major,
+            minor=self.version_minor,
+            patch=self.version_patch,
+            metadata=self.version_metadata,
+        )
+
+    def push_login(self, logged_in):
+        self.logged_in = logged_in
+        self.publish(pb.AppState(login_event=pb.LoginEvent(type=pb.LOGIN if logged_in else pb.LOGOUT)))
+
+    def push_account(self, expiry=None):
+        event = pb.AccountModification()
+        if expiry is not None:
+            self.account_details["subscription_expires_at"] = expiry
+            event.subscription_expires_at = expiry
+        self.publish(pb.AppState(account_modification=event))
+
+    def push_version(self):
+        self.publish(pb.AppState(version_health=pb.VersionHealthStatus(status_code=0)))
 
     async def connect(self, request, context):
         assert request.server_tag == request.server_group == ""

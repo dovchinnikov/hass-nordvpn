@@ -32,8 +32,48 @@
       }
     },
     "sensor": {
-      "connection_state": {
-        "name": "Connection state",
+      "city": {
+        "name": "City"
+      },
+      "country": {
+        "name": "Country"
+      },
+      "current_protocol": {
+        "name": "Current protocol"
+      },
+      "current_technology": {
+        "name": "Current technology"
+      },
+      "hostname": {
+        "name": "Hostname"
+      },
+      "ip": {
+        "name": "IP"
+      },
+      "post_quantum": {
+        "name": "Post-quantum VPN",
+        "state": {
+          "enabled": "Enabled",
+          "disabled": "Disabled"
+        }
+      },
+      "protocol": {
+        "name": "Protocol"
+      },
+      "server": {
+        "name": "Server"
+      },
+      "tx_bytes": {
+        "name": "TX bytes"
+      },
+      "rx_bytes": {
+        "name": "RX bytes"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "status": {
+        "name": "Status",
         "state": {
           "disconnected": "Disconnected",
           "connecting": "Connecting",
@@ -41,6 +81,21 @@
           "paused": "Paused",
           "unknown": "Unknown"
         }
+      },
+      "login_status": {
+        "name": "Login status",
+        "state": {
+          "logged_in": "Logged in",
+          "logged_out": "Logged out"
+        }
+      },
+      "version": {
+        "name": "Version"
+      }
+    },
+    "binary_sensor": {
+      "daemon_availability": {
+        "name": "Daemon availability"
       }
     }
   },

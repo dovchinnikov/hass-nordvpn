@@ -7,3 +7,5 @@ DOMAIN = "nordvpn"
 CONF_SOCKET_PATH = "socket_path"
 
 DEFAULT_SOCKET_PATH = "/run/nordvpn/nordvpnd.sock"
+
+MONITORING_UPDATE_INTERVAL = 10
