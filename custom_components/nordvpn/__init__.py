@@ -5,15 +5,15 @@
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from ._transport import NordVPNClient
-from .const import CONF_SOCKET_PATH
+from .const import CONF_SOCKET_PATH, DOMAIN
 from .coordinator import NordVPNCoordinator
 
 PLATFORMS = (
     Platform.SENSOR,
     Platform.SWITCH,
-    Platform.BINARY_SENSOR,
     Platform.SELECT,
     Platform.BUTTON,
 )
@@ -26,9 +26,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> b
     client = NordVPNClient(entry.data[CONF_SOCKET_PATH])
     coordinator = NordVPNCoordinator(hass, entry, client)
     try:
+        registry = er.async_get(hass)
+        retired = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{entry.entry_id}_daemon_availability")
+        if retired is not None and registry.async_get(retired).config_entry_id == entry.entry_id:
+            registry.async_remove(retired)
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        coordinator.async_update_device_version()
     except BaseException:
         await coordinator.async_shutdown()
         await client.async_close()

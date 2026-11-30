@@ -8,13 +8,11 @@ import pytest
 from custom_components.nordvpn._daemon_models import ConnectionState, NordVPNStatus
 from custom_components.nordvpn._proto import nordvpn_pb2 as pb
 from custom_components.nordvpn._transport import NordVPNConnectionError
-from custom_components.nordvpn.binary_sensor import NordVPNDaemonAvailabilitySensor
 from custom_components.nordvpn.coordinator import NordVPNCoordinator, NordVPNData
 from custom_components.nordvpn.sensor import (
     SENSORS,
     NordVPNAccountSensor,
     NordVPNSensor,
-    NordVPNVersionSensor,
 )
 
 
@@ -27,8 +25,7 @@ async def test_initial_diagnostics_and_metadata(hass, entry, client, daemon, wai
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
     login = NordVPNAccountSensor(coordinator)
-    version = NordVPNVersionSensor(coordinator)
-    availability = NordVPNDaemonAvailabilitySensor(coordinator)
+    version = coordinator.data.version
     assert login.native_value == "logged_in"
     assert login.extra_state_attributes == {
         "email": "owner@example.test",
@@ -40,12 +37,11 @@ async def test_initial_diagnostics_and_metadata(hass, entry, client, daemon, wai
         "dedicated_ip_status": "inactive",
         "dedicated_server_status": "inactive",
     }
-    assert version.native_value == "6.1.0"
-    assert version.extra_state_attributes == {"update_available": True}
-    assert availability.available and availability.is_on
-    assert login.available and version.available
-    assert login.entity_category == version.entity_category == availability.entity_category == "diagnostic"
-    assert availability.device_class == "connectivity"
+    assert version is not None and version.version == "6.1.0"
+    assert version.update_available
+    assert coordinator.subscription_available and coordinator.last_update_success
+    assert login.available and version is not None
+    assert login.entity_category == "diagnostic"
     assert coordinator.update_interval is None
     assert {"IsLoggedIn", "AccountInfo", "Ping"} <= set(daemon.calls)
     await coordinator.async_shutdown()
@@ -134,29 +130,27 @@ async def test_version_event_refreshes_version_without_polling(hass, entry, clie
     await coordinator.async_shutdown()
 
 
-async def test_daemon_availability_goes_off_and_recovers_from_stream(hass, entry, client, daemon, wait_until, monkeypatch):
+async def test_daemon_loss_marks_entities_unavailable_and_recovers(hass, entry, client, daemon, wait_until, monkeypatch):
     from custom_components.nordvpn import coordinator as module
 
     monkeypatch.setattr(module, "_RECONNECT_INITIAL_DELAY", 0.02)
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
-    availability = NordVPNDaemonAvailabilitySensor(coordinator)
     login = NordVPNAccountSensor(coordinator)
-    version = NordVPNVersionSensor(coordinator)
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
-    await wait_until(lambda: not availability.is_on)
-    assert availability.available
-    assert not login.available and not version.available
+    await wait_until(lambda: not coordinator.last_update_success)
+    assert not coordinator.subscription_available
+    assert not login.available
     daemon.version_minor = 2
     daemon.logged_in = False
     daemon.subscription_error = None
-    await wait_until(lambda: availability.is_on)
+    await wait_until(lambda: coordinator.subscription_available and coordinator.last_update_success)
     await wait_until(
         lambda: coordinator.data.logged_in is False and coordinator.data.version is not None and coordinator.data.version.version == "6.2.0"
     )
     assert login.extra_state_attributes == {}
-    assert version.available
+    assert coordinator.data.version is not None
     await coordinator.async_shutdown()
 
 
@@ -167,16 +161,16 @@ async def test_diagnostic_failures_are_isolated(hass, entry, client, daemon, wai
     await coordinator.async_refresh()
     await wait_until(lambda: coordinator._account_task.done() and coordinator._version_task.done())
     assert coordinator.last_update_success
-    assert NordVPNDaemonAvailabilitySensor(coordinator).is_on
+    assert coordinator.subscription_available
     assert NordVPNSensor(coordinator, next(item for item in SENSORS if item.key == "status")).available
     login = NordVPNAccountSensor(coordinator)
-    version = NordVPNVersionSensor(coordinator)
+    version = coordinator.data.version
     if kind == "login":
-        assert not login.available and version.available
+        assert not login.available and version is not None
     elif kind == "account":
-        assert login.available and login.extra_state_attributes == {} and version.available
+        assert login.available and login.extra_state_attributes == {} and version is not None
     else:
-        assert login.available and not version.available
+        assert login.available and version is None
     await coordinator.async_shutdown()
 
 
@@ -201,7 +195,6 @@ async def test_missing_values_are_unavailable_for_every_sensor(hass, entry, clie
         assert sensor.available is (description.key == "status" and state != ConnectionState.UNKNOWN)
         assert sensor.extra_state_attributes == {}
     assert not NordVPNAccountSensor(coordinator).available
-    assert not NordVPNVersionSensor(coordinator).available
     await coordinator.async_shutdown()
 
 
@@ -276,10 +269,10 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     assert "city" not in status.attributes
     assert "rx_bytes" not in status.attributes
     assert "uptime" not in status.attributes
-    assert hass.states.get("binary_sensor.nordvpn_daemon_availability").state == "on"
+    assert hass.states.get("binary_sensor.nordvpn_daemon_availability") is None
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
-    await wait_until(lambda: hass.states.get("binary_sensor.nordvpn_daemon_availability").state == "off")
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection").state == "unavailable")
     assert hass.states.get("sensor.nordvpn_account").state == "unavailable"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -361,5 +354,5 @@ async def test_existing_login_sensor_id_is_preserved(hass, daemon, wait_until):
     assert current.translation_key == "account"
     assert hass.states.get("sensor.nordvpn_login_status").name == "NordVPN Account"
     assert hass.states.get("sensor.nordvpn_account") is None
-    assert len(entity_registry.async_entries_for_config_entry(registry, entry.entry_id)) == 27
+    assert len(entity_registry.async_entries_for_config_entry(registry, entry.entry_id)) == 25
     assert await hass.config_entries.async_unload(entry.entry_id)

@@ -140,9 +140,6 @@
           }
         }
       },
-      "version": {
-        "name": "Version"
-      },
       "account": {
         "name": "Account",
         "state": {
@@ -197,11 +194,6 @@
             "name": "Account Dedicated server expires at"
           }
         }
-      }
-    },
-    "binary_sensor": {
-      "daemon_availability": {
-        "name": "Daemon availability"
       }
     },
     "select": {

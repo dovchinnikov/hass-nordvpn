@@ -88,6 +88,7 @@ class FakeDaemon:
     account_error: grpc.StatusCode | None = None
     login_error: grpc.StatusCode | None = None
     version_error: grpc.StatusCode | None = None
+    version_delay: float = 0
     version_code: int = 3015
     version_major: int = 6
     version_minor: int = 1
@@ -404,6 +405,8 @@ class FakeDaemon:
 
     async def ping(self, request, context):
         self.calls.append("Ping")
+        if self.version_delay:
+            await asyncio.sleep(self.version_delay)
         if self.version_error:
             await context.abort(self.version_error, "test version error")
         return pb.PingResponse(

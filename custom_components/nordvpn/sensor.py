@@ -147,7 +147,6 @@ async def async_setup_entry(
         [
             *(NordVPNSensor(entry.runtime_data, description) for description in SENSORS),
             NordVPNAccountSensor(entry.runtime_data),
-            NordVPNVersionSensor(entry.runtime_data),
         ]
     )
 
@@ -242,24 +241,3 @@ class NordVPNAccountSensor(NordVPNValueSensor):
         if not self.coordinator.data.logged_in or account is None:
             return {}
         return {key: value for key, value in account.attributes().items() if value is not None}
-
-
-class NordVPNVersionSensor(NordVPNValueSensor):
-    """Installed daemon version, refreshed on startup and relevant events."""
-
-    _attr_translation_key = "version"
-    _attr_icon = "mdi:information-outline"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator: NordVPNCoordinator) -> None:
-        super().__init__(coordinator, "version")
-
-    @property
-    def native_value(self) -> str | None:
-        version = self.coordinator.data.version
-        return version.version if version is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, bool]:
-        version = self.coordinator.data.version
-        return {"update_available": version.update_available} if version is not None else {}

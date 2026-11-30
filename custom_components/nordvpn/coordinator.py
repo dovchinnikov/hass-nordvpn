@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from ._catalog import NordVPNLocations
@@ -84,6 +86,37 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         self._locations_refresh_pending = False
         self._locations_force_refresh = False
         self._locations_revision = 0
+
+    @property
+    def device_info(self) -> dr.DeviceInfo:
+        """Describe the service, including its currently known daemon version."""
+        info = dr.DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name="NordVPN",
+            manufacturer="Nord Security",
+            model="NordVPN Linux daemon",
+            entry_type=dr.DeviceEntryType.SERVICE,
+        )
+        if self.data.version is not None:
+            info["sw_version"] = self.data.version.version
+        return info
+
+    @callback
+    def async_update_device_version(self) -> None:
+        """Publish Service info before removing this entry's retired version sensor."""
+        version = self.data.version
+        if version is None:
+            return
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
+        if device is None:
+            return
+        if device.sw_version != version.version:
+            registry.async_update_device(device.id, sw_version=version.version)
+        entities = er.async_get(self.hass)
+        entity_id = entities.async_get_entity_id("sensor", DOMAIN, f"{self._entry.entry_id}_version")
+        if entity_id is not None and entities.async_get(entity_id).config_entry_id == self._entry.entry_id:
+            entities.async_remove(entity_id)
 
     async def _async_update_data(self) -> NordVPNData:
         if self._state_task is not None:
@@ -295,6 +328,7 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                 version = None
             if self.subscription_available and revision == self._version_revision:
                 self.async_set_updated_data(replace(self.data, version=version))
+                self.async_update_device_version()
 
     def _async_handle_diagnostic_event(self, update: NordVPNUpdate) -> bool:
         if isinstance(update, NordVPNLoginEvent):
