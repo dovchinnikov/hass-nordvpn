@@ -49,6 +49,11 @@ class FakeDaemon:
     setting_error: grpc.StatusCode | None = None
     setting_delay: float = 0
     apply_settings: bool = True
+    protocol_requests: list[bytes] = field(default_factory=list)
+    protocol_response_code: int = 1000
+    protocol_error: grpc.StatusCode | None = None
+    protocol_delay: float = 0
+    apply_protocol: bool = True
     logged_in: bool = True
     login_status_code: int = 0
     account_code: int = 1000
@@ -157,6 +162,11 @@ class FakeDaemon:
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.SettingsResponse.SerializeToString,
                         ),
+                        "SetVPNProtocol": grpc.unary_unary_rpc_method_handler(
+                            self.set_protocol,
+                            request_deserializer=pb.SetVPNProtocolRequest.FromString,
+                            response_serializer=pb.Payload.SerializeToString,
+                        ),
                         "IsLoggedIn": grpc.unary_unary_rpc_method_handler(
                             self.is_logged_in,
                             request_deserializer=pb.Empty.FromString,
@@ -248,6 +258,22 @@ class FakeDaemon:
     def push_settings(self, protocol):
         self.protocol = protocol
         self.publish(pb.AppState(settings_change=self.settings_data()))
+
+    async def set_protocol(self, request, context):
+        self.calls.append("SetVPNProtocol")
+        self.protocol_requests.append(request.SerializeToString())
+        self.started.set()
+        try:
+            if self.protocol_delay:
+                await asyncio.sleep(self.protocol_delay)
+            if self.protocol_error:
+                await context.abort(self.protocol_error, "test protocol transport error")
+            if self.apply_protocol and self.protocol_response_code == 1000:
+                self.push_settings(request.vpn_protocol)
+            return pb.Payload(type=self.protocol_response_code)
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
 
     def push_setting(self, field, enabled):
         self.setting_values[field] = enabled

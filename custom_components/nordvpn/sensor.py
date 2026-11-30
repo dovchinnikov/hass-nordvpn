@@ -26,10 +26,9 @@ PARALLEL_UPDATES = 0
 
 @dataclass(frozen=True, kw_only=True)
 class NordVPNSensorDescription(SensorEntityDescription):
-    """Select a daemon status field or the configured protocol."""
+    """Describe a connection field or a polled tunnel measurement."""
 
     field: str
-    settings: bool = False
     monitoring: bool = False
 
 
@@ -77,13 +76,6 @@ SENSORS = (
         icon="mdi:shield-lock",
         device_class=SensorDeviceClass.ENUM,
         options=["enabled", "disabled"],
-    ),
-    NordVPNSensorDescription(
-        key="protocol",
-        field="protocol",
-        settings=True,
-        translation_key="protocol",
-        icon="mdi:tune-variant",
     ),
     NordVPNSensorDescription(
         key="connection_server",
@@ -176,8 +168,7 @@ class NordVPNSensor(NordVPNValueSensor):
         data = self.coordinator.data
         if self.entity_description.monitoring:
             return getattr(data, self.entity_description.field)
-        source = data.settings if self.entity_description.settings else data.status
-        return getattr(source, self.entity_description.field)
+        return getattr(data.status, self.entity_description.field)
 
 
 class NordVPNLoginSensor(NordVPNValueSensor):

@@ -61,6 +61,7 @@ enum SetErrorCode {
   ALREADY_SET = 2;
 }
 message SetGenericRequest { bool enabled = 1; }
+message SetVPNProtocolRequest { VPNProtocol vpn_protocol = 1; }
 message SetAutoconnectRequest {
   bool enabled = 1;
   string server_tag = 2;

@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(
-    b'\n.custom_components/nordvpn/_proto/nordvpn.proto\x12\rnordvpn_ha.pb"\x07\n\x05\x45mpty"%\n\x07Payload\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\x0c\n\x04\x64\x61ta\x18\x02 \x03(\t":\n\x0e\x43onnectRequest\x12\x12\n\nserver_tag\x18\x01 \x01(\t\x12\x14\n\x0cserver_group\x18\x0b \x01(\t"\x83\x02\n\x0eStatusResponse\x12-\n\x05state\x18\x01 \x01(\x0e\x32\x1e.nordvpn_ha.pb.ConnectionState\x12\n\n\x02ip\x18\x04 \x01(\t\x12\x10\n\x08hostname\x18\x05 \x01(\t\x12\x0f\n\x07\x63ountry\x18\x06 \x01(\t\x12\x0c\n\x04\x63ity\x18\x07 \x01(\t\x12\x10\n\x08\x64ownload\x18\x08 \x01(\x04\x12\x0e\n\x06upload\x18\t \x01(\x04\x12\x0e\n\x06uptime\x18\n \x01(\x03\x12\x0c\n\x04name\x18\x0b \x01(\t\x12\x13\n\x0bpostQuantum\x18\x0e \x01(\x08\x12\x30\n\x0cvpn_protocol\x18\x16 \x01(\x0e\x32\x1a.nordvpn_ha.pb.VPNProtocol""\n\x0f\x41utoconnectData\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"\xec\x01\n\x08Settings\x12\x10\n\x08\x66irewall\x18\x02 \x01(\x08\x12\x13\n\x0bkill_switch\x18\x03 \x01(\x08\x12\x39\n\x11\x61uto_connect_data\x18\x04 \x01(\x0b\x32\x1e.nordvpn_ha.pb.AutoconnectData\x12\x1c\n\x14real_time_protection\x18\x0b \x01(\x08\x12\x15\n\rlan_discovery\x18\r \x01(\x08\x12\x17\n\x0fpostquantum_vpn\x18\x11 \x01(\x08\x12\x30\n\x0cvpn_protocol\x18\x15 \x01(\x0e\x32\x1a.nordvpn_ha.pb.VPNProtocol"G\n\x10SettingsResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12%\n\x04\x64\x61ta\x18\x02 \x01(\x0b\x32\x17.nordvpn_ha.pb.Settings"$\n\x11SetGenericRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"R\n\x15SetAutoconnectRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08\x12\x12\n\nserver_tag\x18\x02 \x01(\t\x12\x14\n\x0cserver_group\x18\x03 \x01(\t"+\n\x14SetKillSwitchRequest\x12\x13\n\x0bkill_switch\x18\x02 \x01(\x08"<\n\x1cSetRealTimeProtectionRequest\x12\x1c\n\x14real_time_protection\x18\x01 \x01(\x08"\xb5\x01\n\x1dSetRealTimeProtectionResponse\x12\x31\n\nerror_code\x18\x01 \x01(\x0e\x32\x1b.nordvpn_ha.pb.SetErrorCodeH\x00\x12U\n\x1fset_real_time_protection_status\x18\x02 \x01(\x0e\x32*.nordvpn_ha.pb.SetRealTimeProtectionStatusH\x00\x42\n\n\x08response")\n\x16SetLANDiscoveryRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"\xa2\x01\n\x17SetLANDiscoveryResponse\x12\x31\n\nerror_code\x18\x01 \x01(\x0e\x32\x1b.nordvpn_ha.pb.SetErrorCodeH\x00\x12H\n\x18set_lan_discovery_status\x18\x02 \x01(\x0e\x32$.nordvpn_ha.pb.SetLANDiscoveryStatusH\x00\x42\n\n\x08response"\x1e\n\x0e\x41\x63\x63ountRequest\x12\x0c\n\x04\x66ull\x18\x01 \x01(\x08"\xb4\x02\n\x0f\x41\x63\x63ountResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\x10\n\x08username\x18\x02 \x01(\t\x12\r\n\x05\x65mail\x18\x03 \x01(\t\x12\x1f\n\x17subscription_expires_at\x18\x04 \x01(\t\x12\x1b\n\x13\x64\x65\x64icated_ip_status\x18\x05 \x01(\x03\x12$\n\x1clast_dedicated_ip_expires_at\x18\x06 \x01(\t\x12+\n\nmfa_status\x18\x08 \x01(\x0e\x32\x17.nordvpn_ha.pb.TriState\x12\x12\n\ncreated_on\x18\t \x01(\t\x12\x1f\n\x17\x64\x65\x64icated_server_status\x18\n \x01(\x03\x12,\n$dedicated_servers_service_expires_at\x18\x0b \x01(\t":\n\x12IsLoggedInResponse\x12\x14\n\x0cis_logged_in\x18\x01 \x01(\x08\x12\x0e\n\x06status\x18\x02 \x01(\x05"[\n\x0cPingResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\r\n\x05major\x18\x02 \x01(\x03\x12\r\n\x05minor\x18\x03 \x01(\x03\x12\r\n\x05patch\x18\x04 \x01(\x03\x12\x10\n\x08metadata\x18\x05 \x01(\t"9\n\nLoginEvent\x12+\n\x04type\x18\x01 \x01(\x0e\x32\x1d.nordvpn_ha.pb.LoginEventType"W\n\x13\x41\x63\x63ountModification\x12$\n\x17subscription_expires_at\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x1a\n\x18_subscription_expires_at"*\n\x13VersionHealthStatus\x12\x13\n\x0bstatus_code\x18\x01 \x01(\x05"\xe6\x02\n\x08\x41ppState\x12-\n\x05\x65rror\x18\x01 \x01(\x0e\x32\x1c.nordvpn_ha.pb.AppStateErrorH\x00\x12:\n\x11\x63onnection_status\x18\x02 \x01(\x0b\x32\x1d.nordvpn_ha.pb.StatusResponseH\x00\x12\x30\n\x0blogin_event\x18\x03 \x01(\x0b\x32\x19.nordvpn_ha.pb.LoginEventH\x00\x12\x32\n\x0fsettings_change\x18\x04 \x01(\x0b\x32\x17.nordvpn_ha.pb.SettingsH\x00\x12\x42\n\x14\x61\x63\x63ount_modification\x18\x06 \x01(\x0b\x32".nordvpn_ha.pb.AccountModificationH\x00\x12<\n\x0eversion_health\x18\x07 \x01(\x0b\x32".nordvpn_ha.pb.VersionHealthStatusH\x00\x42\x07\n\x05state*a\n\x0f\x43onnectionState\x12\x11\n\rUNKNOWN_STATE\x10\x00\x12\x10\n\x0c\x44ISCONNECTED\x10\x01\x12\x0e\n\nCONNECTING\x10\x02\x12\r\n\tCONNECTED\x10\x03\x12\n\n\x06PAUSED\x10\x04*\xa0\x01\n\x0bVPNProtocol\x12\x1c\n\x18VPN_PROTOCOL_UNSPECIFIED\x10\x00\x12\x19\n\x15VPN_PROTOCOL_NORDLYNX\x10\x01\x12\x1c\n\x18VPN_PROTOCOL_OPENVPN_UDP\x10\x02\x12\x1c\n\x18VPN_PROTOCOL_OPENVPN_TCP\x10\x03\x12\x1c\n\x18VPN_PROTOCOL_NORDWHISPER\x10\x04*>\n\x0cSetErrorCode\x12\x0b\n\x07\x46\x41ILURE\x10\x00\x12\x10\n\x0c\x43ONFIG_ERROR\x10\x01\x12\x0f\n\x0b\x41LREADY_SET\x10\x02*O\n\x1bSetRealTimeProtectionStatus\x12\x12\n\x0eRTP_CONFIGURED\x10\x00\x12\x1c\n\x18RTP_CONFIGURED_DNS_RESET\x10\x01*[\n\x15SetLANDiscoveryStatus\x12\x18\n\x14\x44ISCOVERY_CONFIGURED\x10\x00\x12(\n$DISCOVERY_CONFIGURED_ALLOWLIST_RESET\x10\x01*2\n\x08TriState\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0c\n\x08\x44ISABLED\x10\x01\x12\x0b\n\x07\x45NABLED\x10\x02*\'\n\x0eLoginEventType\x12\t\n\x05LOGIN\x10\x00\x12\n\n\x06LOGOUT\x10\x01*&\n\rAppStateError\x12\x15\n\x11\x46\x41ILED_TO_GET_UID\x10\x00\x62\x06proto3'
+    b'\n.custom_components/nordvpn/_proto/nordvpn.proto\x12\rnordvpn_ha.pb"\x07\n\x05\x45mpty"%\n\x07Payload\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\x0c\n\x04\x64\x61ta\x18\x02 \x03(\t":\n\x0e\x43onnectRequest\x12\x12\n\nserver_tag\x18\x01 \x01(\t\x12\x14\n\x0cserver_group\x18\x0b \x01(\t"\x83\x02\n\x0eStatusResponse\x12-\n\x05state\x18\x01 \x01(\x0e\x32\x1e.nordvpn_ha.pb.ConnectionState\x12\n\n\x02ip\x18\x04 \x01(\t\x12\x10\n\x08hostname\x18\x05 \x01(\t\x12\x0f\n\x07\x63ountry\x18\x06 \x01(\t\x12\x0c\n\x04\x63ity\x18\x07 \x01(\t\x12\x10\n\x08\x64ownload\x18\x08 \x01(\x04\x12\x0e\n\x06upload\x18\t \x01(\x04\x12\x0e\n\x06uptime\x18\n \x01(\x03\x12\x0c\n\x04name\x18\x0b \x01(\t\x12\x13\n\x0bpostQuantum\x18\x0e \x01(\x08\x12\x30\n\x0cvpn_protocol\x18\x16 \x01(\x0e\x32\x1a.nordvpn_ha.pb.VPNProtocol""\n\x0f\x41utoconnectData\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"\xec\x01\n\x08Settings\x12\x10\n\x08\x66irewall\x18\x02 \x01(\x08\x12\x13\n\x0bkill_switch\x18\x03 \x01(\x08\x12\x39\n\x11\x61uto_connect_data\x18\x04 \x01(\x0b\x32\x1e.nordvpn_ha.pb.AutoconnectData\x12\x1c\n\x14real_time_protection\x18\x0b \x01(\x08\x12\x15\n\rlan_discovery\x18\r \x01(\x08\x12\x17\n\x0fpostquantum_vpn\x18\x11 \x01(\x08\x12\x30\n\x0cvpn_protocol\x18\x15 \x01(\x0e\x32\x1a.nordvpn_ha.pb.VPNProtocol"G\n\x10SettingsResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12%\n\x04\x64\x61ta\x18\x02 \x01(\x0b\x32\x17.nordvpn_ha.pb.Settings"$\n\x11SetGenericRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"I\n\x15SetVPNProtocolRequest\x12\x30\n\x0cvpn_protocol\x18\x01 \x01(\x0e\x32\x1a.nordvpn_ha.pb.VPNProtocol"R\n\x15SetAutoconnectRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08\x12\x12\n\nserver_tag\x18\x02 \x01(\t\x12\x14\n\x0cserver_group\x18\x03 \x01(\t"+\n\x14SetKillSwitchRequest\x12\x13\n\x0bkill_switch\x18\x02 \x01(\x08"<\n\x1cSetRealTimeProtectionRequest\x12\x1c\n\x14real_time_protection\x18\x01 \x01(\x08"\xb5\x01\n\x1dSetRealTimeProtectionResponse\x12\x31\n\nerror_code\x18\x01 \x01(\x0e\x32\x1b.nordvpn_ha.pb.SetErrorCodeH\x00\x12U\n\x1fset_real_time_protection_status\x18\x02 \x01(\x0e\x32*.nordvpn_ha.pb.SetRealTimeProtectionStatusH\x00\x42\n\n\x08response")\n\x16SetLANDiscoveryRequest\x12\x0f\n\x07\x65nabled\x18\x01 \x01(\x08"\xa2\x01\n\x17SetLANDiscoveryResponse\x12\x31\n\nerror_code\x18\x01 \x01(\x0e\x32\x1b.nordvpn_ha.pb.SetErrorCodeH\x00\x12H\n\x18set_lan_discovery_status\x18\x02 \x01(\x0e\x32$.nordvpn_ha.pb.SetLANDiscoveryStatusH\x00\x42\n\n\x08response"\x1e\n\x0e\x41\x63\x63ountRequest\x12\x0c\n\x04\x66ull\x18\x01 \x01(\x08"\xb4\x02\n\x0f\x41\x63\x63ountResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\x10\n\x08username\x18\x02 \x01(\t\x12\r\n\x05\x65mail\x18\x03 \x01(\t\x12\x1f\n\x17subscription_expires_at\x18\x04 \x01(\t\x12\x1b\n\x13\x64\x65\x64icated_ip_status\x18\x05 \x01(\x03\x12$\n\x1clast_dedicated_ip_expires_at\x18\x06 \x01(\t\x12+\n\nmfa_status\x18\x08 \x01(\x0e\x32\x17.nordvpn_ha.pb.TriState\x12\x12\n\ncreated_on\x18\t \x01(\t\x12\x1f\n\x17\x64\x65\x64icated_server_status\x18\n \x01(\x03\x12,\n$dedicated_servers_service_expires_at\x18\x0b \x01(\t":\n\x12IsLoggedInResponse\x12\x14\n\x0cis_logged_in\x18\x01 \x01(\x08\x12\x0e\n\x06status\x18\x02 \x01(\x05"[\n\x0cPingResponse\x12\x0c\n\x04type\x18\x01 \x01(\x03\x12\r\n\x05major\x18\x02 \x01(\x03\x12\r\n\x05minor\x18\x03 \x01(\x03\x12\r\n\x05patch\x18\x04 \x01(\x03\x12\x10\n\x08metadata\x18\x05 \x01(\t"9\n\nLoginEvent\x12+\n\x04type\x18\x01 \x01(\x0e\x32\x1d.nordvpn_ha.pb.LoginEventType"W\n\x13\x41\x63\x63ountModification\x12$\n\x17subscription_expires_at\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x1a\n\x18_subscription_expires_at"*\n\x13VersionHealthStatus\x12\x13\n\x0bstatus_code\x18\x01 \x01(\x05"\xe6\x02\n\x08\x41ppState\x12-\n\x05\x65rror\x18\x01 \x01(\x0e\x32\x1c.nordvpn_ha.pb.AppStateErrorH\x00\x12:\n\x11\x63onnection_status\x18\x02 \x01(\x0b\x32\x1d.nordvpn_ha.pb.StatusResponseH\x00\x12\x30\n\x0blogin_event\x18\x03 \x01(\x0b\x32\x19.nordvpn_ha.pb.LoginEventH\x00\x12\x32\n\x0fsettings_change\x18\x04 \x01(\x0b\x32\x17.nordvpn_ha.pb.SettingsH\x00\x12\x42\n\x14\x61\x63\x63ount_modification\x18\x06 \x01(\x0b\x32".nordvpn_ha.pb.AccountModificationH\x00\x12<\n\x0eversion_health\x18\x07 \x01(\x0b\x32".nordvpn_ha.pb.VersionHealthStatusH\x00\x42\x07\n\x05state*a\n\x0f\x43onnectionState\x12\x11\n\rUNKNOWN_STATE\x10\x00\x12\x10\n\x0c\x44ISCONNECTED\x10\x01\x12\x0e\n\nCONNECTING\x10\x02\x12\r\n\tCONNECTED\x10\x03\x12\n\n\x06PAUSED\x10\x04*\xa0\x01\n\x0bVPNProtocol\x12\x1c\n\x18VPN_PROTOCOL_UNSPECIFIED\x10\x00\x12\x19\n\x15VPN_PROTOCOL_NORDLYNX\x10\x01\x12\x1c\n\x18VPN_PROTOCOL_OPENVPN_UDP\x10\x02\x12\x1c\n\x18VPN_PROTOCOL_OPENVPN_TCP\x10\x03\x12\x1c\n\x18VPN_PROTOCOL_NORDWHISPER\x10\x04*>\n\x0cSetErrorCode\x12\x0b\n\x07\x46\x41ILURE\x10\x00\x12\x10\n\x0c\x43ONFIG_ERROR\x10\x01\x12\x0f\n\x0b\x41LREADY_SET\x10\x02*O\n\x1bSetRealTimeProtectionStatus\x12\x12\n\x0eRTP_CONFIGURED\x10\x00\x12\x1c\n\x18RTP_CONFIGURED_DNS_RESET\x10\x01*[\n\x15SetLANDiscoveryStatus\x12\x18\n\x14\x44ISCOVERY_CONFIGURED\x10\x00\x12(\n$DISCOVERY_CONFIGURED_ALLOWLIST_RESET\x10\x01*2\n\x08TriState\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0c\n\x08\x44ISABLED\x10\x01\x12\x0b\n\x07\x45NABLED\x10\x02*\'\n\x0eLoginEventType\x12\t\n\x05LOGIN\x10\x00\x12\n\n\x06LOGOUT\x10\x01*&\n\rAppStateError\x12\x15\n\x11\x46\x41ILED_TO_GET_UID\x10\x00\x62\x06proto3'
 )
 
 _globals = globals()
@@ -34,22 +34,22 @@ _builder.BuildTopDescriptorsAndMessages(
 )
 if not _descriptor._USE_C_DESCRIPTORS:
     DESCRIPTOR._loaded_options = None
-    _globals["_CONNECTIONSTATE"]._serialized_start = 2453
-    _globals["_CONNECTIONSTATE"]._serialized_end = 2550
-    _globals["_VPNPROTOCOL"]._serialized_start = 2553
-    _globals["_VPNPROTOCOL"]._serialized_end = 2713
-    _globals["_SETERRORCODE"]._serialized_start = 2715
-    _globals["_SETERRORCODE"]._serialized_end = 2777
-    _globals["_SETREALTIMEPROTECTIONSTATUS"]._serialized_start = 2779
-    _globals["_SETREALTIMEPROTECTIONSTATUS"]._serialized_end = 2858
-    _globals["_SETLANDISCOVERYSTATUS"]._serialized_start = 2860
-    _globals["_SETLANDISCOVERYSTATUS"]._serialized_end = 2951
-    _globals["_TRISTATE"]._serialized_start = 2953
-    _globals["_TRISTATE"]._serialized_end = 3003
-    _globals["_LOGINEVENTTYPE"]._serialized_start = 3005
-    _globals["_LOGINEVENTTYPE"]._serialized_end = 3044
-    _globals["_APPSTATEERROR"]._serialized_start = 3046
-    _globals["_APPSTATEERROR"]._serialized_end = 3084
+    _globals["_CONNECTIONSTATE"]._serialized_start = 2528
+    _globals["_CONNECTIONSTATE"]._serialized_end = 2625
+    _globals["_VPNPROTOCOL"]._serialized_start = 2628
+    _globals["_VPNPROTOCOL"]._serialized_end = 2788
+    _globals["_SETERRORCODE"]._serialized_start = 2790
+    _globals["_SETERRORCODE"]._serialized_end = 2852
+    _globals["_SETREALTIMEPROTECTIONSTATUS"]._serialized_start = 2854
+    _globals["_SETREALTIMEPROTECTIONSTATUS"]._serialized_end = 2933
+    _globals["_SETLANDISCOVERYSTATUS"]._serialized_start = 2935
+    _globals["_SETLANDISCOVERYSTATUS"]._serialized_end = 3026
+    _globals["_TRISTATE"]._serialized_start = 3028
+    _globals["_TRISTATE"]._serialized_end = 3078
+    _globals["_LOGINEVENTTYPE"]._serialized_start = 3080
+    _globals["_LOGINEVENTTYPE"]._serialized_end = 3119
+    _globals["_APPSTATEERROR"]._serialized_start = 3121
+    _globals["_APPSTATEERROR"]._serialized_end = 3159
     _globals["_EMPTY"]._serialized_start = 65
     _globals["_EMPTY"]._serialized_end = 72
     _globals["_PAYLOAD"]._serialized_start = 74
@@ -66,32 +66,34 @@ if not _descriptor._USE_C_DESCRIPTORS:
     _globals["_SETTINGSRESPONSE"]._serialized_end = 781
     _globals["_SETGENERICREQUEST"]._serialized_start = 783
     _globals["_SETGENERICREQUEST"]._serialized_end = 819
-    _globals["_SETAUTOCONNECTREQUEST"]._serialized_start = 821
-    _globals["_SETAUTOCONNECTREQUEST"]._serialized_end = 903
-    _globals["_SETKILLSWITCHREQUEST"]._serialized_start = 905
-    _globals["_SETKILLSWITCHREQUEST"]._serialized_end = 948
-    _globals["_SETREALTIMEPROTECTIONREQUEST"]._serialized_start = 950
-    _globals["_SETREALTIMEPROTECTIONREQUEST"]._serialized_end = 1010
-    _globals["_SETREALTIMEPROTECTIONRESPONSE"]._serialized_start = 1013
-    _globals["_SETREALTIMEPROTECTIONRESPONSE"]._serialized_end = 1194
-    _globals["_SETLANDISCOVERYREQUEST"]._serialized_start = 1196
-    _globals["_SETLANDISCOVERYREQUEST"]._serialized_end = 1237
-    _globals["_SETLANDISCOVERYRESPONSE"]._serialized_start = 1240
-    _globals["_SETLANDISCOVERYRESPONSE"]._serialized_end = 1402
-    _globals["_ACCOUNTREQUEST"]._serialized_start = 1404
-    _globals["_ACCOUNTREQUEST"]._serialized_end = 1434
-    _globals["_ACCOUNTRESPONSE"]._serialized_start = 1437
-    _globals["_ACCOUNTRESPONSE"]._serialized_end = 1745
-    _globals["_ISLOGGEDINRESPONSE"]._serialized_start = 1747
-    _globals["_ISLOGGEDINRESPONSE"]._serialized_end = 1805
-    _globals["_PINGRESPONSE"]._serialized_start = 1807
-    _globals["_PINGRESPONSE"]._serialized_end = 1898
-    _globals["_LOGINEVENT"]._serialized_start = 1900
-    _globals["_LOGINEVENT"]._serialized_end = 1957
-    _globals["_ACCOUNTMODIFICATION"]._serialized_start = 1959
-    _globals["_ACCOUNTMODIFICATION"]._serialized_end = 2046
-    _globals["_VERSIONHEALTHSTATUS"]._serialized_start = 2048
-    _globals["_VERSIONHEALTHSTATUS"]._serialized_end = 2090
-    _globals["_APPSTATE"]._serialized_start = 2093
-    _globals["_APPSTATE"]._serialized_end = 2451
+    _globals["_SETVPNPROTOCOLREQUEST"]._serialized_start = 821
+    _globals["_SETVPNPROTOCOLREQUEST"]._serialized_end = 894
+    _globals["_SETAUTOCONNECTREQUEST"]._serialized_start = 896
+    _globals["_SETAUTOCONNECTREQUEST"]._serialized_end = 978
+    _globals["_SETKILLSWITCHREQUEST"]._serialized_start = 980
+    _globals["_SETKILLSWITCHREQUEST"]._serialized_end = 1023
+    _globals["_SETREALTIMEPROTECTIONREQUEST"]._serialized_start = 1025
+    _globals["_SETREALTIMEPROTECTIONREQUEST"]._serialized_end = 1085
+    _globals["_SETREALTIMEPROTECTIONRESPONSE"]._serialized_start = 1088
+    _globals["_SETREALTIMEPROTECTIONRESPONSE"]._serialized_end = 1269
+    _globals["_SETLANDISCOVERYREQUEST"]._serialized_start = 1271
+    _globals["_SETLANDISCOVERYREQUEST"]._serialized_end = 1312
+    _globals["_SETLANDISCOVERYRESPONSE"]._serialized_start = 1315
+    _globals["_SETLANDISCOVERYRESPONSE"]._serialized_end = 1477
+    _globals["_ACCOUNTREQUEST"]._serialized_start = 1479
+    _globals["_ACCOUNTREQUEST"]._serialized_end = 1509
+    _globals["_ACCOUNTRESPONSE"]._serialized_start = 1512
+    _globals["_ACCOUNTRESPONSE"]._serialized_end = 1820
+    _globals["_ISLOGGEDINRESPONSE"]._serialized_start = 1822
+    _globals["_ISLOGGEDINRESPONSE"]._serialized_end = 1880
+    _globals["_PINGRESPONSE"]._serialized_start = 1882
+    _globals["_PINGRESPONSE"]._serialized_end = 1973
+    _globals["_LOGINEVENT"]._serialized_start = 1975
+    _globals["_LOGINEVENT"]._serialized_end = 2032
+    _globals["_ACCOUNTMODIFICATION"]._serialized_start = 2034
+    _globals["_ACCOUNTMODIFICATION"]._serialized_end = 2121
+    _globals["_VERSIONHEALTHSTATUS"]._serialized_start = 2123
+    _globals["_VERSIONHEALTHSTATUS"]._serialized_end = 2165
+    _globals["_APPSTATE"]._serialized_start = 2168
+    _globals["_APPSTATE"]._serialized_end = 2526
 # @@protoc_insertion_point(module_scope)

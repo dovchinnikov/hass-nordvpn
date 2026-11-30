@@ -44,7 +44,6 @@ async def test_all_sensors_and_native_units(hass, entry, client, connected):
         "connection_server": "Netherlands #1287",
         "connection_protocol": "UDP",
         "connection_technology": "NordLynx",
-        "protocol": "NordLynx",
         "connection_post_quantum": "enabled",
         "status": "connected",
         "connection_tx_bytes": 2**54 + 1,

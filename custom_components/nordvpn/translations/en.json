@@ -75,9 +75,6 @@
           "disabled": "Disabled"
         }
       },
-      "protocol": {
-        "name": "Protocol"
-      },
       "connection_server": {
         "name": "Connection server"
       },
@@ -114,6 +111,11 @@
     "binary_sensor": {
       "daemon_availability": {
         "name": "Daemon availability"
+      }
+    },
+    "select": {
+      "protocol": {
+        "name": "Protocol"
       }
     }
   },

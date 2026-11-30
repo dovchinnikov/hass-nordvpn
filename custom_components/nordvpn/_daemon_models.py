@@ -37,6 +37,12 @@ _PROTOCOLS = {
 }
 
 
+VPN_PROTOCOL_IDS = {details[0]: value for value, details in _PROTOCOLS.items()}
+
+
+VPN_PROTOCOL_OPTIONS = tuple(VPN_PROTOCOL_IDS)
+
+
 @dataclass(frozen=True)
 class NordVPNStatus:
     """An immutable daemon reading, with raw bytes and uptime in seconds."""

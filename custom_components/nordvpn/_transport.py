@@ -9,6 +9,7 @@ from contextlib import aclosing
 from grpc import aio
 
 from ._daemon_models import (
+    VPN_PROTOCOL_IDS,
     ConnectionState,
     NordVPNAccount,
     NordVPNAccountEvent,
@@ -25,6 +26,14 @@ from ._proto import nordvpn_pb2 as pb
 _SUBSCRIPTION_TIMEOUT = 10.0
 
 _COMMAND_TIMEOUT = 90.0
+
+
+_PROTOCOL_ERRORS = {
+    3004: "Unable to save the VPN protocol configuration",
+    3049: "Post-quantum VPN requires NordLynx; disable it before selecting another protocol",
+    3050: "This VPN protocol is unavailable in the installed NordVPN build",
+    3081: "This VPN protocol is incompatible with the auto-connect destination",
+}
 
 
 # Each method has its own wire format. The last item identifies a oneof success
@@ -133,6 +142,11 @@ class NordVPNClient:
             request_serializer=pb.Empty.SerializeToString,
             response_deserializer=pb.SettingsResponse.FromString,
         )
+        self._set_protocol = self._channel.unary_unary(
+            "/pb.Daemon/SetVPNProtocol",
+            request_serializer=pb.SetVPNProtocolRequest.SerializeToString,
+            response_deserializer=pb.Payload.FromString,
+        )
         self._logged_in = self._channel.unary_unary(
             "/pb.Daemon/IsLoggedIn",
             request_serializer=pb.Empty.SerializeToString,
@@ -199,6 +213,26 @@ class NordVPNClient:
         if response.type != 1000 or not response.HasField("data"):
             raise NordVPNConnectionError(f"Daemon rejected settings request (application code {response.type})")
         return NordVPNSettings.from_proto(response.data)
+
+    async def async_set_protocol(self, protocol: str) -> None:
+        """Set the configured protocol without reconnecting or guessing state."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        if protocol not in VPN_PROTOCOL_IDS:
+            raise NordVPNCommandError(message=f"Unsupported VPN protocol: {protocol}")
+        try:
+            response = await self._set_protocol(
+                pb.SetVPNProtocolRequest(vpn_protocol=VPN_PROTOCOL_IDS[protocol]),
+                timeout=_COMMAND_TIMEOUT,
+            )
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"SetVPNProtocol RPC failed ({err.code().name})") from err
+        if response.type not in {1000, 2000}:
+            reason = _PROTOCOL_ERRORS.get(response.type, "VPN protocol change rejected")
+            raise NordVPNCommandError(
+                response.type,
+                message=f"{reason} (application code {response.type})",
+            )
 
     async def async_set_setting(self, setting: NordVPNSetting, enabled: bool) -> None:
         """Validate a setting command without assuming or changing local state."""

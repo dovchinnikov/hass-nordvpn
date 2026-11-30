@@ -274,6 +274,18 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                     translation_placeholders={"error": str(err)},
                 ) from err
 
+    async def async_set_protocol(self, protocol: str) -> None:
+        """Serialize protocol changes with connection and setting commands."""
+        async with self._command_lock:
+            try:
+                await self.client.async_set_protocol(protocol)
+            except NordVPNError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+
     async def async_shutdown(self) -> None:
         """Stop both coordinators, the listener and pending measurement reads."""
         if self._state_task is not None:

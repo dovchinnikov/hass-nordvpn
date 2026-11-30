@@ -10,7 +10,7 @@ from ._transport import NordVPNClient
 from .const import CONF_SOCKET_PATH
 from .coordinator import NordVPNCoordinator
 
-PLATFORMS = (Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR)
+PLATFORMS = (Platform.SENSOR, Platform.SWITCH, Platform.BINARY_SENSOR, Platform.SELECT)
 
 type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]
 

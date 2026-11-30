@@ -84,6 +84,7 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
         "sensor",
         "switch",
         "binary_sensor",
+        "select",
     }
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1
