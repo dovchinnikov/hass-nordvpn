@@ -12,6 +12,8 @@ CONF_CITY = "city"
 
 CONF_SOCKET_PATH = "socket_path"
 
+CONF_POLL_INTERVAL = "poll_interval"
+
 DEFAULT_SOCKET_PATH = "/run/nordvpn/nordvpnd.sock"
 
-MONITORING_UPDATE_INTERVAL = 10
+DEFAULT_POLL_INTERVAL = 1

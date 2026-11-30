@@ -167,5 +167,16 @@
     "command_failed": {
       "message": "NordVPN command failed: {error}"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "NordVPN options",
+        "description": "Choose how often to read RX bytes, TX bytes and uptime while connected. Connection state and settings continue to use push updates. Saving reloads the integration without changing the VPN connection.",
+        "data": {
+          "poll_interval": "Polling interval, s"
+        }
+      }
+    }
   }
 }

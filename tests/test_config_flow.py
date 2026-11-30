@@ -106,3 +106,69 @@ async def test_normalizes_socket_path(hass, daemon):
     socket_path = daemon.socket_path.replace("/daemon.sock", "/sub/../daemon.sock")
     result = await flow(hass).async_step_user({CONF_SOCKET_PATH: socket_path})
     assert result["data"][CONF_SOCKET_PATH] == daemon.socket_path
+
+
+async def test_polling_options_reload_preserves_destination(hass, daemon, wait_until):
+    from custom_components.nordvpn.const import CONF_POLL_INTERVAL
+
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": SOURCE_USER},
+        data={CONF_SOCKET_PATH: daemon.socket_path},
+    )
+    await hass.async_block_till_done()
+    entry = result["result"]
+    coordinator = entry.runtime_data
+    assert coordinator.monitoring.update_interval.total_seconds() == 1
+    assert coordinator.update_interval is None
+    await wait_until(lambda: coordinator.data.locations is not None)
+    await coordinator.async_select_location("Netherlands", city=False)
+    await wait_until(lambda: coordinator.data.locations.city_country == "Netherlands" and coordinator.data.locations.cities is not None)
+    await coordinator.async_select_location("Rotterdam", city=True)
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["type"] == FlowResultType.FORM
+    assert form["data_schema"]({}) == {CONF_POLL_INTERVAL: 1}
+    # Native form validation enforces the lower bound without saving/reloading.
+    import voluptuous as vol
+
+    for value in (0, -1, 0.5):
+        with pytest.raises(vol.Invalid):
+            form["data_schema"]({CONF_POLL_INTERVAL: value})
+    original_task = coordinator._state_task
+    result = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_POLL_INTERVAL: 5})
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert original_task.done()
+    assert entry.runtime_data is not coordinator
+    assert entry.runtime_data.monitoring.update_interval.total_seconds() == 5
+    assert dict(entry.options) == {
+        "country": "Netherlands",
+        "city": "Rotterdam",
+        CONF_POLL_INTERVAL: 5,
+    }
+    await wait_until(lambda: entry.runtime_data.data.locations is not None and entry.runtime_data.data.locations.cities is not None)
+    assert hass.states.get("select.nordvpn_country").state == "Netherlands"
+    assert hass.states.get("select.nordvpn_city").state == "Rotterdam"
+
+    # Destination updates preserve polling options and do not reload the entry.
+    coordinator = entry.runtime_data
+    await coordinator.async_select_location("Automatic", city=True)
+    await hass.async_block_till_done()
+    assert entry.runtime_data is coordinator
+    assert entry.options[CONF_POLL_INTERVAL] == 5
+    assert coordinator.monitoring.update_interval.total_seconds() == 5
+    assert daemon.connection_calls == [
+        "SubscribeToStateChanges",  # Initial socket validation.
+        "SubscribeToStateChanges",
+        "Settings",
+        "SubscribeToStateChanges",  # Options reload.
+        "Settings",
+    ]
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["data_schema"]({}) == {CONF_POLL_INTERVAL: 5}
+    # Resaving unchanged options does not reload the integration.
+    result = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_POLL_INTERVAL: 5})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is coordinator
+    assert await hass.config_entries.async_unload(entry.entry_id)

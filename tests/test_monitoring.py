@@ -126,10 +126,13 @@ async def test_native_status_attributes_poll_with_optional_sensors_disabled(hass
     assert all(hass.states.get(item.entity_id) is None for item in optional)
     # Status alone keeps the existing monitoring coordinator subscribed/polling.
     assert len(coordinator.monitoring._listeners) == 1
-    assert coordinator.monitoring.update_interval.total_seconds() == 10
+    assert coordinator.monitoring.update_interval.total_seconds() == 1
     connected.details.update(city="Toronto", upload=123, download=456, uptime=200_000_000_000)
-    await coordinator.monitoring.async_refresh()
-    await wait_until(lambda: hass.states.get(entity_id).attributes.get("rx_bytes") == 456)
+    # The one-second timer updates Status even with all optional sensors disabled.
+    await wait_until(
+        lambda: hass.states.get(entity_id).attributes.get("rx_bytes") == 456,
+        seconds=2.2,
+    )
     status = hass.states.get(entity_id)
     assert status.state == "connected"
     assert status.attributes["city"] == "Amsterdam"

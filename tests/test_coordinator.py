@@ -18,7 +18,7 @@ async def test_external_push_with_shared_monitoring(hass, entry, client, daemon,
     await coordinator.async_refresh()
     assert coordinator.data.status.state == ConnectionState.DISCONNECTED
     assert coordinator.update_interval is None
-    assert coordinator.monitoring.update_interval.total_seconds() == 10
+    assert coordinator.monitoring.update_interval.total_seconds() == 1
     for state, expected in [
         (2, "connecting"),
         (3, "connected"),

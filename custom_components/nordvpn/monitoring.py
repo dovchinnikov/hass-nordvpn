@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from ._daemon_models import ConnectionState, NordVPNStatus
 from ._transport import NordVPNError
-from .const import DOMAIN, MONITORING_UPDATE_INTERVAL
+from .const import CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
 
 if TYPE_CHECKING:
     from .coordinator import NordVPNCoordinator
@@ -38,12 +38,13 @@ class NordVPNMonitoringCoordinator(DataUpdateCoordinator[NordVPNMeasurements]):
 
     def __init__(self, connection: "NordVPNCoordinator") -> None:
         assert connection.config_entry is not None
+        assert connection.config_entry is not None
         super().__init__(
             connection.hass,
             _LOGGER,
             name=f"{DOMAIN} monitoring",
             config_entry=connection.config_entry,
-            update_interval=timedelta(seconds=MONITORING_UPDATE_INTERVAL),
+            update_interval=timedelta(seconds=connection.config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)),
             always_update=False,
         )
         self.connection = connection

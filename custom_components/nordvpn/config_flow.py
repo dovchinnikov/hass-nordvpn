@@ -1,16 +1,31 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""UI configuration for the NordVPN daemon socket."""
+"""UI configuration for the NordVPN socket and monitoring interval."""
+
+from __future__ import annotations
 
 import posixpath
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import UnitOfTime
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from ._transport import NordVPNClient, NordVPNConnectionError
-from .const import CONF_SOCKET_PATH, DEFAULT_SOCKET_PATH, DOMAIN
+from .const import (
+    CONF_POLL_INTERVAL,
+    CONF_SOCKET_PATH,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_SOCKET_PATH,
+    DOMAIN,
+)
 
 
 def _socket_path(value: str) -> str:
@@ -24,6 +39,12 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
     """Validate the initial pushed state and prevent duplicate entries."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> NordVPNOptionsFlow:
+        """Expose monitoring options through HA's native configuration UI."""
+        return NordVPNOptionsFlow()
 
     async def _async_validate(self, socket_path: str) -> None:
         client = NordVPNClient(socket_path)
@@ -84,4 +105,35 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             errors=errors,
             data_schema=vol.Schema({vol.Required(CONF_SOCKET_PATH, default=value): selector.TextSelector()}),
+        )
+
+
+class NordVPNOptionsFlow(OptionsFlowWithReload):
+    """Configure polling without changing the saved destination or VPN settings."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={
+                    **self.config_entry.options,
+                    CONF_POLL_INTERVAL: user_input[CONF_POLL_INTERVAL],
+                }
+            )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_POLL_INTERVAL,
+                        default=self.config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=1,
+                            step=1,
+                            mode=selector.NumberSelectorMode.BOX,
+                            unit_of_measurement=UnitOfTime.SECONDS,
+                        )
+                    ),
+                }
+            ),
         )
