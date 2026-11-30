@@ -93,8 +93,46 @@
           "disconnected": "Disconnected",
           "connecting": "Connecting",
           "connected": "Connected",
-          "paused": "Paused",
-          "unknown": "Unknown"
+          "paused": "Paused"
+        },
+        "state_attributes": {
+          "city": {
+            "name": "Connection city"
+          },
+          "country": {
+            "name": "Connection country"
+          },
+          "protocol": {
+            "name": "Connection protocol"
+          },
+          "technology": {
+            "name": "Connection technology"
+          },
+          "hostname": {
+            "name": "Connection hostname"
+          },
+          "ip": {
+            "name": "Connection IP"
+          },
+          "server": {
+            "name": "Connection server"
+          },
+          "tx_bytes": {
+            "name": "Connection TX bytes"
+          },
+          "rx_bytes": {
+            "name": "Connection RX bytes"
+          },
+          "uptime": {
+            "name": "Connection uptime, s"
+          },
+          "post_quantum_vpn": {
+            "name": "Connection post-quantum VPN",
+            "state": {
+              "enabled": "Enabled",
+              "disabled": "Disabled"
+            }
+          }
         }
       },
       "login_status": {

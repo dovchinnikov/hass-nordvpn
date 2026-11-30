@@ -36,7 +36,7 @@ async def test_entities_states_and_identity(hass, entry, client, state, is_on):
     assert switch.unique_id == f"{entry.entry_id}_connection"
     assert sensor.unique_id == f"{entry.entry_id}_status"
     assert sensor.device_class == "enum"
-    assert set(sensor.options) == set(ConnectionState)
+    assert set(sensor.options) == set(ConnectionState) - {ConnectionState.UNKNOWN}
     assert switch.available
     assert sensor.available is (state != "unknown")
     coordinator.last_update_success = False

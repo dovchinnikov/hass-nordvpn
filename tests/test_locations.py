@@ -481,7 +481,7 @@ async def test_automatic_city_stays_selected_while_sensor_reports_amsterdam(hass
         {"entity_id": "select.nordvpn_city", "option": "Rotterdam"},
         blocking=True,
     )
-    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection_city").state == "Rotterdam")
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection").attributes.get("city") == "Rotterdam")
     daemon.details["city"] = "Amsterdam"
     await hass.services.async_call(
         "select",
@@ -489,14 +489,14 @@ async def test_automatic_city_stays_selected_while_sensor_reports_amsterdam(hass
         {"entity_id": "select.nordvpn_city", "option": "Automatic"},
         blocking=True,
     )
-    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection_city").state == "Amsterdam")
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection").attributes.get("city") == "Amsterdam")
     assert hass.states.get("select.nordvpn_city").state == "Automatic"
     assert hass.states.get("select.nordvpn_country").state == "Netherlands"
     assert daemon.connect_requests[-1] == "Netherlands"
     active(daemon, "Germany", "Berlin")
     daemon.push_state(pb.CONNECTED)
-    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection_city").state == "Berlin")
-    assert hass.states.get("sensor.nordvpn_connection_country").state == "Germany"
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection").attributes.get("city") == "Berlin")
+    assert hass.states.get("sensor.nordvpn_connection").attributes.get("country") == "Germany"
     assert hass.states.get("select.nordvpn_city").state == "Automatic"
     assert hass.states.get("select.nordvpn_country").state == "Netherlands"
     assert "Amsterdam" in hass.states.get("select.nordvpn_city").attributes["options"]

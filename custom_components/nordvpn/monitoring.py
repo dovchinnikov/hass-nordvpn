@@ -26,10 +26,11 @@ class NordVPNMeasurements:
     tx_bytes: int | None = None
     rx_bytes: int | None = None
     uptime: float | None = None
+    connection_revision: int = 0
 
     @classmethod
-    def from_status(cls, status: NordVPNStatus) -> Self:
-        return cls(status.tx_bytes, status.rx_bytes, status.uptime)
+    def from_status(cls, status: NordVPNStatus, connection_revision: int) -> Self:
+        return cls(status.tx_bytes, status.rx_bytes, status.uptime, connection_revision)
 
 
 class NordVPNMonitoringCoordinator(DataUpdateCoordinator[NordVPNMeasurements]):
@@ -68,4 +69,4 @@ class NordVPNMonitoringCoordinator(DataUpdateCoordinator[NordVPNMeasurements]):
         # Reject measurements for a different tunnel while its push is pending.
         if status.state != current.state or status.hostname != current.hostname or status.ip != current.ip:
             return NordVPNMeasurements()
-        return NordVPNMeasurements.from_status(status)
+        return NordVPNMeasurements.from_status(status, revision)

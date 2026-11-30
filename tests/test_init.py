@@ -88,7 +88,14 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     }
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1
-    assert all(hass.states.get(entity.entity_id) is not None for entity in entities)
+    disabled = [entity for entity in entities if entity.disabled_by is not None]
+    assert len(disabled) == 11
+    assert all(entity.disabled_by == "integration" for entity in disabled)
+    assert all("_connection_" in entity.unique_id for entity in disabled)
+    enabled = [entity for entity in entities if entity.disabled_by is None]
+    assert all(hass.states.get(entity.entity_id) is not None for entity in enabled)
+    assert registry.async_get("sensor.nordvpn_connection").unique_id == (f"{entry.entry_id}_status")
+    assert hass.states.get("sensor.nordvpn_status") is None
     controls = [entity for entity in entities if entity.unique_id in {f"{entry.entry_id}_connection", f"{entry.entry_id}_status"}]
     original_ids = {entity.unique_id for entity in entities}
     original_task = entry.runtime_data._state_task
@@ -101,7 +108,7 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
     await wait_until(
-        lambda: {hass.states.get(entity.entity_id).state for entity in entities if entity.domain != "binary_sensor"} == {"unavailable"}
+        lambda: {hass.states.get(entity.entity_id).state for entity in enabled if entity.domain != "binary_sensor"} == {"unavailable"}
     )
     daemon.state = 4
     daemon.subscription_error = None

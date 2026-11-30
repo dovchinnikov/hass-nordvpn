@@ -32,7 +32,7 @@ def connected(daemon):
     return daemon
 
 
-async def test_all_sensors_and_native_units(hass, entry, client, connected):
+async def test_optional_sensors_and_status_attributes(hass, entry, client, connected):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
     sensors = {item.key: NordVPNSensor(coordinator, item) for item in SENSORS}
@@ -50,6 +50,24 @@ async def test_all_sensors_and_native_units(hass, entry, client, connected):
         "connection_rx_bytes": 2**55 + 3,
         "connection_uptime": 123.456789,
     }
+    assert sensors["status"].extra_state_attributes == {
+        "city": "Amsterdam",
+        "country": "Netherlands",
+        "hostname": "nl1287.nordvpn.com",
+        "ip": "192.0.2.10",
+        "server": "Netherlands #1287",
+        "protocol": "UDP",
+        "technology": "NordLynx",
+        "post_quantum_vpn": "enabled",
+        "tx_bytes": 2**54 + 1,
+        "rx_bytes": 2**55 + 3,
+        "uptime": 123,
+    }
+    assert type(sensors["status"].extra_state_attributes["uptime"]) is int
+    for key, sensor in sensors.items():
+        assert sensor.entity_registry_enabled_default is (key == "status")
+        if key != "status":
+            assert sensor.extra_state_attributes == {}
     for key in ("connection_tx_bytes", "connection_rx_bytes"):
         sensor = sensors[key]
         assert sensor.native_unit_of_measurement == "B"
@@ -62,6 +80,132 @@ async def test_all_sensors_and_native_units(hass, entry, client, connected):
     assert sensors["connection_post_quantum"].options == ["enabled", "disabled"]
     assert len({frozenset(sensor.device_info["identifiers"]) for sensor in sensors.values()}) == 1
     await coordinator.async_shutdown()
+
+
+async def test_native_status_attributes_poll_with_optional_sensors_disabled(hass, connected, wait_until):
+    from homeassistant import config_entries
+    from homeassistant.helpers import entity_registry, translation
+
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": connected.socket_path},
+    )
+    await hass.async_block_till_done()
+    entry = result["result"]
+    coordinator = entry.runtime_data
+    entity_id = "sensor.nordvpn_connection"
+    assert hass.states.get(entity_id).name == "NordVPN Status"
+    assert hass.states.get(entity_id).attributes["rx_bytes"] == 2**55 + 3
+    assert hass.states.get(entity_id).attributes["options"] == [
+        "disconnected",
+        "connecting",
+        "connected",
+        "paused",
+    ]
+    translations = await translation.async_get_translations(hass, "en", "entity", {"nordvpn"})
+    expected_labels = {
+        "city": "Connection city",
+        "country": "Connection country",
+        "protocol": "Connection protocol",
+        "technology": "Connection technology",
+        "hostname": "Connection hostname",
+        "ip": "Connection IP",
+        "post_quantum_vpn": "Connection post-quantum VPN",
+        "server": "Connection server",
+        "tx_bytes": "Connection TX bytes",
+        "rx_bytes": "Connection RX bytes",
+        "uptime": "Connection uptime, s",
+    }
+    for key, label in expected_labels.items():
+        assert key in hass.states.get(entity_id).attributes
+        assert translations[f"component.nordvpn.entity.sensor.status.state_attributes.{key}.name"] == label
+    registry = entity_registry.async_get(hass)
+    optional = [item for item in entity_registry.async_entries_for_config_entry(registry, entry.entry_id) if item.disabled_by is not None]
+    assert len(optional) == 11
+    assert all(hass.states.get(item.entity_id) is None for item in optional)
+    # Status alone keeps the existing monitoring coordinator subscribed/polling.
+    assert len(coordinator.monitoring._listeners) == 1
+    assert coordinator.monitoring.update_interval.total_seconds() == 10
+    connected.details.update(city="Toronto", upload=123, download=456, uptime=200_000_000_000)
+    await coordinator.monitoring.async_refresh()
+    await wait_until(lambda: hass.states.get(entity_id).attributes.get("rx_bytes") == 456)
+    status = hass.states.get(entity_id)
+    assert status.state == "connected"
+    assert status.attributes["city"] == "Amsterdam"
+    assert status.attributes["tx_bytes"] == 123
+    assert status.attributes["uptime"] == 200
+
+    connected.status_error = grpc.StatusCode.UNAVAILABLE
+    await coordinator.monitoring.async_refresh()
+    await wait_until(lambda: "rx_bytes" not in hass.states.get(entity_id).attributes)
+    assert hass.states.get(entity_id).state == "connected"
+    assert hass.states.get(entity_id).attributes["city"] == "Amsterdam"
+    connected.status_error = None
+    await coordinator.monitoring.async_refresh()
+    await wait_until(lambda: hass.states.get(entity_id).attributes.get("rx_bytes") == 456)
+
+    # An owner can still enable an individual numeric sensor with native units.
+    registry.async_update_entity("sensor.nordvpn_connection_rx_bytes", disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_connection_rx_bytes") is not None)
+    counter = hass.states.get("sensor.nordvpn_connection_rx_bytes")
+    assert counter.state == "456"
+    assert counter.attributes["unit_of_measurement"] == "B"
+    assert len(coordinator.monitoring._listeners) == 2
+    connected.push_state(pb.DISCONNECTED)
+    await wait_until(lambda: hass.states.get(entity_id).state == "disconnected")
+    status = hass.states.get(entity_id)
+    assert not {"city", "rx_bytes", "tx_bytes", "uptime"}.intersection(status.attributes)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not coordinator.monitoring._listeners
+    assert not {"Connect", "Disconnect"}.intersection(connected.connection_calls)
+
+
+async def test_status_never_pairs_new_server_with_old_measurements(hass, connected, wait_until):
+    from homeassistant import config_entries
+
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": connected.socket_path},
+    )
+    await hass.async_block_till_done()
+    entry = result["result"]
+    entity_id = "sensor.nordvpn_connection"
+    updates = []
+
+    def record(event):
+        if event.data["entity_id"] == entity_id:
+            updates.append(event.data["new_state"])
+
+    remove_listener = hass.bus.async_listen("state_changed", record)
+    connected.details.update(
+        city="Berlin",
+        hostname="de123.nordvpn.com",
+        upload=10,
+        download=20,
+        uptime=1_000_000_000,
+    )
+    connected.status_delay = 0.05
+    connected.push_state(pb.CONNECTED)
+    await wait_until(lambda: hass.states.get(entity_id).attributes.get("city") == "Berlin")
+    assert "rx_bytes" not in hass.states.get(entity_id).attributes
+    await wait_until(lambda: hass.states.get(entity_id).attributes.get("rx_bytes") == 20)
+    assert all(
+        state.attributes.get("rx_bytes") in (None, 20)
+        for state in updates
+        if state is not None and state.attributes.get("city") == "Berlin"
+    )
+    connected.subscription_error = grpc.StatusCode.UNAVAILABLE
+    connected.publish(grpc.StatusCode.UNAVAILABLE)
+    await wait_until(lambda: hass.states.get(entity_id).state == "unavailable")
+    assert "city" not in hass.states.get(entity_id).attributes
+    assert "rx_bytes" not in hass.states.get(entity_id).attributes
+    remove_listener()
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize(
@@ -135,6 +279,9 @@ async def test_status_poll_failure_only_affects_monitoring(hass, entry, client, 
     await coordinator.monitoring.async_refresh()
     assert not coordinator.monitoring.last_update_success
     assert coordinator.last_update_success
+    assert sensors["status"].available
+    assert sensors["status"].extra_state_attributes["city"] == "Amsterdam"
+    assert not {"tx_bytes", "rx_bytes", "uptime"}.intersection(sensors["status"].extra_state_attributes)
     assert all(
         sensor.available == (key not in {"connection_rx_bytes", "connection_tx_bytes", "connection_uptime"})
         for key, sensor in sensors.items()
@@ -143,6 +290,7 @@ async def test_status_poll_failure_only_affects_monitoring(hass, entry, client, 
     await coordinator.monitoring.async_refresh()
     assert all(sensor.available for sensor in sensors.values())
     assert coordinator.data.status.city == "Amsterdam"
+    assert sensors["status"].extra_state_attributes["rx_bytes"] == 2**55 + 3
     assert connected.connection_calls.count("SubscribeToStateChanges") == 1
     await coordinator.async_shutdown()
 

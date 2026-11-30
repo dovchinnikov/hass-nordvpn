@@ -101,7 +101,7 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                 raise UpdateFailed(str(err)) from err
             raise
         self.subscription_available = True
-        self.monitoring.async_set_updated_data(NordVPNMeasurements.from_status(status))
+        self.monitoring.async_set_updated_data(NordVPNMeasurements.from_status(status, self.connection_revision))
         self._states = updates
         self._state_task = self._entry.async_create_background_task(
             self.hass,
@@ -212,7 +212,9 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
     def _async_update_monitoring(self, status: NordVPNStatus, *, snapshot: bool) -> None:
         # Subsequent connection events omit uptime. Clear the old session's
         # readings and request measurements without blocking the push listener.
-        self.monitoring.async_set_updated_data(NordVPNMeasurements.from_status(status) if snapshot else NordVPNMeasurements())
+        self.monitoring.async_set_updated_data(
+            NordVPNMeasurements.from_status(status, self.connection_revision) if snapshot else NordVPNMeasurements()
+        )
         self._monitoring_refresh_pending = status.state == ConnectionState.CONNECTED
         if self._monitoring_refresh_pending and (self._monitoring_task is None or self._monitoring_task.done()):
             self._monitoring_task = self._entry.async_create_background_task(

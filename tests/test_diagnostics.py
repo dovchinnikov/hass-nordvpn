@@ -199,6 +199,7 @@ async def test_missing_values_are_unavailable_for_every_sensor(hass, entry, clie
     for description in SENSORS:
         sensor = NordVPNSensor(coordinator, description)
         assert sensor.available is (description.key == "status" and state != ConnectionState.UNKNOWN)
+        assert sensor.extra_state_attributes == {}
     assert not NordVPNLoginSensor(coordinator).available
     assert not NordVPNVersionSensor(coordinator).available
     await coordinator.async_shutdown()
@@ -211,10 +212,9 @@ async def test_zero_measurements_are_available(hass, entry, client):
     coordinator = NordVPNCoordinator(hass, entry, client)
     coordinator.async_set_updated_data(NordVPNData(NordVPNStatus(ConnectionState.CONNECTED), NordVPNSettings("NordLynx")))
     coordinator.monitoring.async_set_updated_data(NordVPNMeasurements(0, 0, 0))
-    for description in SENSORS:
-        if description.monitoring:
-            sensor = NordVPNSensor(coordinator, description)
-            assert sensor.native_value == 0 and sensor.available
+    sensor = NordVPNSensor(coordinator, next(item for item in SENSORS if item.key == "status"))
+    assert sensor.available
+    assert sensor.extra_state_attributes == {"tx_bytes": 0, "rx_bytes": 0, "uptime": 0}
     await coordinator.async_shutdown()
 
 
@@ -268,9 +268,14 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     await hass.async_block_till_done()
     entry = result["result"]
     await wait_until(lambda: hass.states.get("sensor.nordvpn_login_status").state == "logged_in")
-    assert hass.states.get("sensor.nordvpn_connection_city").state == "unavailable"
-    assert hass.states.get("sensor.nordvpn_connection_rx_bytes").state == "unavailable"
-    assert hass.states.get("sensor.nordvpn_connection_uptime").state == "unavailable"
+    assert hass.states.get("sensor.nordvpn_connection_city") is None
+    assert hass.states.get("sensor.nordvpn_connection_rx_bytes") is None
+    assert hass.states.get("sensor.nordvpn_connection_uptime") is None
+    status = hass.states.get("sensor.nordvpn_connection")
+    assert status.state == "disconnected"
+    assert "city" not in status.attributes
+    assert "rx_bytes" not in status.attributes
+    assert "uptime" not in status.attributes
     assert hass.states.get("binary_sensor.nordvpn_daemon_availability").state == "on"
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
