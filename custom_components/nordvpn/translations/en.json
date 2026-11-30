@@ -116,6 +116,12 @@
     "select": {
       "protocol": {
         "name": "Protocol"
+      },
+      "country": {
+        "name": "Country"
+      },
+      "city": {
+        "name": "City"
       }
     }
   },

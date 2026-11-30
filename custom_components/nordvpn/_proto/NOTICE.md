@@ -13,6 +13,7 @@ subset of the following upstream files, listed relative to the upstream
 repository root:
 
 - `protobuf/daemon/account.proto`
+- `protobuf/daemon/cities.proto`
 - `protobuf/daemon/common.proto`
 - `protobuf/daemon/config/vpn_protocol.proto`
 - `protobuf/daemon/connect.proto`

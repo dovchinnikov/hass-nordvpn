@@ -34,6 +34,22 @@ class FakeDaemon:
     state: int = pb.DISCONNECTED
     details: dict = field(default_factory=dict)
     protocol: int = pb.VPN_PROTOCOL_NORDLYNX
+    country_names: list[str] = field(default_factory=lambda: ["United_States", "Germany", "Netherlands"])
+    city_names: dict[str, list[str]] = field(
+        default_factory=lambda: {
+            "Netherlands": ["Rotterdam", "Amsterdam"],
+            "United_States": ["New_York", "Salt_Lake_City"],
+            "Germany": ["Berlin", "Frankfurt"],
+        }
+    )
+    countries_code: int = 1000
+    cities_code: int = 1000
+    countries_error: grpc.StatusCode | None = None
+    cities_error: grpc.StatusCode | None = None
+    countries_delay: float = 0
+    cities_delay: float = 0
+    catalog_requests: list[tuple[str, str, int]] = field(default_factory=list)
+    connect_requests: list[str] = field(default_factory=list)
     setting_values: dict = field(
         default_factory=lambda: {
             "postquantum_vpn": False,
@@ -162,6 +178,16 @@ class FakeDaemon:
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.SettingsResponse.SerializeToString,
                         ),
+                        "Countries": grpc.unary_unary_rpc_method_handler(
+                            self.countries,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.ServerGroupsList.SerializeToString,
+                        ),
+                        "Cities": grpc.unary_unary_rpc_method_handler(
+                            self.cities,
+                            request_deserializer=pb.CitiesRequest.FromString,
+                            response_serializer=pb.ServerGroupsList.SerializeToString,
+                        ),
                         "SetVPNProtocol": grpc.unary_unary_rpc_method_handler(
                             self.set_protocol,
                             request_deserializer=pb.SetVPNProtocolRequest.FromString,
@@ -259,6 +285,32 @@ class FakeDaemon:
         self.protocol = protocol
         self.publish(pb.AppState(settings_change=self.settings_data()))
 
+    async def countries(self, request, context):
+        self.calls.append("Countries")
+        self.catalog_requests.append(("Countries", "", self.protocol))
+        response = pb.ServerGroupsList(
+            type=self.countries_code,
+            servers=[pb.ServerGroup(name=name) for name in self.country_names],
+        )
+        if self.countries_delay:
+            await asyncio.sleep(self.countries_delay)
+        if self.countries_error:
+            await context.abort(self.countries_error, "test countries error")
+        return response
+
+    async def cities(self, request, context):
+        self.calls.append("Cities")
+        self.catalog_requests.append(("Cities", request.country, self.protocol))
+        response = pb.ServerGroupsList(
+            type=self.cities_code,
+            servers=[pb.ServerGroup(name=name) for name in self.city_names.get(request.country, [])],
+        )
+        if self.cities_delay:
+            await asyncio.sleep(self.cities_delay)
+        if self.cities_error:
+            await context.abort(self.cities_error, "test cities error")
+        return response
+
     async def set_protocol(self, request, context):
         self.calls.append("SetVPNProtocol")
         self.protocol_requests.append(request.SerializeToString())
@@ -313,7 +365,7 @@ class FakeDaemon:
 
     @property
     def connection_calls(self):
-        return [call for call in self.calls if call not in {"IsLoggedIn", "AccountInfo", "Ping"}]
+        return [call for call in self.calls if call not in {"IsLoggedIn", "AccountInfo", "Ping", "Countries", "Cities"}]
 
     async def is_logged_in(self, request, context):
         self.calls.append("IsLoggedIn")
@@ -358,7 +410,8 @@ class FakeDaemon:
         self.publish(pb.AppState(version_health=pb.VersionHealthStatus(status_code=0)))
 
     async def connect(self, request, context):
-        assert request.server_tag == request.server_group == ""
+        assert request.server_group == ""
+        self.connect_requests.append(request.server_tag)
         async for response in self.command(True, context):
             yield response
 

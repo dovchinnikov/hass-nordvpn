@@ -167,7 +167,14 @@ async def test_late_poll_cannot_overwrite_newer_push(hass, entry, client, connec
 async def test_poll_never_updates_or_notifies_reactive_entities(hass, entry, client, connected, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
-    await wait_until(lambda: coordinator.data.account is not None and coordinator.data.version is not None)
+    await wait_until(
+        lambda: (
+            coordinator.data.account is not None
+            and coordinator.data.version is not None
+            and coordinator.data.locations is not None
+            and coordinator.data.locations.cities is not None
+        )
+    )
     pushed_data = coordinator.data
     notifications = []
     remove_listener = coordinator.async_add_listener(lambda: notifications.append(True))
@@ -208,7 +215,14 @@ async def test_poll_never_updates_or_notifies_reactive_entities(hass, entry, cli
 async def test_poll_for_another_server_cannot_change_reactive_state(hass, entry, client, connected, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
-    await wait_until(lambda: coordinator.data.account is not None and coordinator.data.version is not None)
+    await wait_until(
+        lambda: (
+            coordinator.data.account is not None
+            and coordinator.data.version is not None
+            and coordinator.data.locations is not None
+            and coordinator.data.locations.cities is not None
+        )
+    )
     pushed_data = coordinator.data
     connected.details.update(hostname="another.example", ip="192.0.2.11")
     await coordinator.monitoring.async_refresh()

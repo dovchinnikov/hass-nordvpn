@@ -13,6 +13,12 @@ message ConnectRequest {
   string server_tag = 1;
   string server_group = 11;
 }
+message ServerGroup { string name = 1; }
+message ServerGroupsList {
+  int64 type = 1;
+  repeated ServerGroup servers = 2;
+}
+message CitiesRequest { string country = 1; }
 enum ConnectionState {
   UNKNOWN_STATE = 0;
   DISCONNECTED = 1;

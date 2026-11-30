@@ -108,6 +108,17 @@ class NordVPNSettings:
         )
 
 
+@dataclass(frozen=True)
+class NordVPNLocation:
+    """A display name and its daemon-provided destination tag."""
+
+    name: str
+    tag: str
+
+    def matches(self, value: str | None) -> bool:
+        return value is not None and self.name.casefold() == " ".join(value.replace("_", " ").split()).casefold()
+
+
 class NordVPNSetting(StrEnum):
     """The boolean preferences exposed as configuration switches."""
 

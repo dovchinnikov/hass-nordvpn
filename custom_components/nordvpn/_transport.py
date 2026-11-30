@@ -13,6 +13,7 @@ from ._daemon_models import (
     ConnectionState,
     NordVPNAccount,
     NordVPNAccountEvent,
+    NordVPNLocation,
     NordVPNLoginEvent,
     NordVPNSetting,
     NordVPNSettings,
@@ -147,6 +148,16 @@ class NordVPNClient:
             request_serializer=pb.SetVPNProtocolRequest.SerializeToString,
             response_deserializer=pb.Payload.FromString,
         )
+        self._countries = self._channel.unary_unary(
+            "/pb.Daemon/Countries",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.ServerGroupsList.FromString,
+        )
+        self._cities = self._channel.unary_unary(
+            "/pb.Daemon/Cities",
+            request_serializer=pb.CitiesRequest.SerializeToString,
+            response_deserializer=pb.ServerGroupsList.FromString,
+        )
         self._logged_in = self._channel.unary_unary(
             "/pb.Daemon/IsLoggedIn",
             request_serializer=pb.Empty.SerializeToString,
@@ -213,6 +224,39 @@ class NordVPNClient:
         if response.type != 1000 or not response.HasField("data"):
             raise NordVPNConnectionError(f"Daemon rejected settings request (application code {response.type})")
         return NordVPNSettings.from_proto(response.data)
+
+    async def _async_get_locations(
+        self,
+        method: str,
+        call: aio.UnaryUnaryMultiCallable,
+        request: pb.Empty | pb.CitiesRequest,
+    ) -> tuple[NordVPNLocation, ...]:
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        try:
+            response = await call(request, timeout=_SUBSCRIPTION_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"{method} RPC failed ({err.code().name})") from err
+        if response.type != 1000:
+            raise NordVPNConnectionError(f"{method} rejected (application code {response.type})")
+        locations = {}
+        for server in response.servers:
+            tag = server.name.strip()
+            name = " ".join(tag.replace("_", " ").split())
+            if name:
+                locations[name] = NordVPNLocation(name, tag)
+        return tuple(sorted(locations.values(), key=lambda item: item.name.casefold()))
+
+    async def async_get_countries(self) -> tuple[NordVPNLocation, ...]:
+        """Read the countries supported by the configured VPN protocol."""
+        countries = await self._async_get_locations("Countries", self._countries, pb.Empty())
+        if not countries:
+            raise NordVPNConnectionError("Daemon returned no countries")
+        return countries
+
+    async def async_get_cities(self, country: str) -> tuple[NordVPNLocation, ...]:
+        """Read cities for one daemon-provided country tag."""
+        return await self._async_get_locations("Cities", self._cities, pb.CitiesRequest(country=country))
 
     async def async_set_protocol(self, protocol: str) -> None:
         """Set the configured protocol without reconnecting or guessing state."""
@@ -350,12 +394,12 @@ class NordVPNClient:
             return NordVPNVersionEvent()
         return None
 
-    async def async_set_connected(self, connected: bool) -> None:
+    async def async_set_connected(self, connected: bool, *, server_tag: str | None = None) -> None:
         """Consume and validate the entire server stream with a deadline."""
         if self._closed:
             raise NordVPNConnectionError("Daemon client is closed")
         call = (
-            self._connect(pb.ConnectRequest(), timeout=_COMMAND_TIMEOUT)
+            self._connect(pb.ConnectRequest(server_tag=server_tag or ""), timeout=_COMMAND_TIMEOUT)
             if connected
             else self._disconnect(pb.Empty(), timeout=_COMMAND_TIMEOUT)
         )
@@ -365,6 +409,13 @@ class NordVPNClient:
         try:
             async for response in call:
                 last_code = response.type
+                if connected and server_tag is not None and last_code == 2000:
+                    # The daemon has ignored this destination because another
+                    # connection is in progress; this is not a successful switch.
+                    raise NordVPNCommandError(
+                        last_code,
+                        message="A VPN connection is already in progress; wait before changing destination",
+                    )
                 if last_code not in allowed:
                     raise NordVPNCommandError(last_code)
             if last_code not in final:

@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NordVPNConfigEntry
 from ._daemon_models import VPN_PROTOCOL_OPTIONS
+from .const import AUTOMATIC_LOCATION
 from .coordinator import NordVPNCoordinator
 from .entity import NordVPNEntity
 
@@ -22,7 +23,13 @@ async def async_setup_entry(
     entry: NordVPNConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([NordVPNProtocolSelect(entry.runtime_data)])
+    async_add_entities(
+        [
+            NordVPNProtocolSelect(entry.runtime_data),
+            NordVPNLocationSelect(entry.runtime_data, city=False),
+            NordVPNLocationSelect(entry.runtime_data, city=True),
+        ]
+    )
 
 
 class NordVPNProtocolSelect(NordVPNEntity, SelectEntity):
@@ -46,3 +53,56 @@ class NordVPNProtocolSelect(NordVPNEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_set_protocol(option)
+
+
+class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
+    """Select destinations while stopped, or switch an active tunnel."""
+
+    def __init__(self, coordinator: NordVPNCoordinator, *, city: bool) -> None:
+        key = "city" if city else "country"
+        super().__init__(coordinator, key)
+        self._city = city
+        self._attr_translation_key = key
+        self._attr_icon = "mdi:city" if city else "mdi:earth"
+
+    @property
+    def available(self) -> bool:
+        catalog = self.coordinator.data.locations
+        if not super().available or catalog is None or catalog.protocol != self.coordinator.data.settings.protocol:
+            return False
+        if not self._city:
+            return True
+        if self.coordinator.data.selected_country is None:
+            return True
+        country = catalog.country(self.coordinator.data.selected_country)
+        return country is not None and catalog.city_country == country.tag and catalog.cities is not None
+
+    @property
+    def options(self) -> list[str]:
+        catalog = self.coordinator.data.locations
+        locations = ()
+        if catalog is not None:
+            if not self._city:
+                locations = catalog.countries
+            else:
+                country = catalog.country(self.coordinator.data.selected_country)
+                if country is not None and catalog.city_country == country.tag:
+                    locations = catalog.cities or ()
+        return [AUTOMATIC_LOCATION, *(item.name for item in locations)]
+
+    @property
+    def current_option(self) -> str | None:
+        catalog = self.coordinator.data.locations
+        data = self.coordinator.data
+        value = data.selected_city if self._city else data.selected_country
+        if value is None:
+            return AUTOMATIC_LOCATION
+        if catalog is not None:
+            locations = catalog.cities or () if self._city else catalog.countries
+            location = next((item for item in locations if item.matches(value)), None)
+            if location is not None and location.name in self.options:
+                return location.name
+        return None
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_select_location(option, city=self._city)
