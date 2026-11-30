@@ -1,19 +1,63 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""NordVPN connection switch."""
+"""NordVPN connection and configuration switches."""
 
+from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NordVPNConfigEntry
-from ._daemon_models import ConnectionState
+from ._daemon_models import ConnectionState, NordVPNSetting
 from .coordinator import NordVPNCoordinator
 from .entity import NordVPNEntity
 
 PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class NordVPNSettingDescription(SwitchEntityDescription):
+    """Identify a boolean daemon preference and its setter."""
+
+    key: NordVPNSetting
+    entity_category: EntityCategory = EntityCategory.CONFIG
+
+
+SETTINGS = (
+    NordVPNSettingDescription(
+        key=NordVPNSetting.POST_QUANTUM,
+        translation_key="post_quantum",
+        icon="mdi:shield-lock",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.REAL_TIME_PROTECTION,
+        translation_key="real_time_protection",
+        icon="mdi:shield-check",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.AUTO_CONNECT,
+        translation_key="auto_connect",
+        icon="mdi:connection",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.LAN_DISCOVERY,
+        translation_key="lan_discovery",
+        icon="mdi:lan",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.FIREWALL,
+        translation_key="firewall",
+        icon="mdi:wall-fire",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.KILL_SWITCH,
+        translation_key="kill_switch",
+        icon="mdi:network-off",
+    ),
+)
 
 
 async def async_setup_entry(
@@ -21,7 +65,12 @@ async def async_setup_entry(
     entry: NordVPNConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([NordVPNConnectionSwitch(entry.runtime_data)])
+    async_add_entities(
+        [
+            NordVPNConnectionSwitch(entry.runtime_data),
+            *(NordVPNSettingSwitch(entry.runtime_data, description) for description in SETTINGS),
+        ]
+    )
 
 
 class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
@@ -46,3 +95,27 @@ class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_connected(False)
+
+
+class NordVPNSettingSwitch(NordVPNEntity, SwitchEntity):
+    """Expose a configured preference, confirmed by the daemon subscription."""
+
+    entity_description: NordVPNSettingDescription
+
+    def __init__(self, coordinator: NordVPNCoordinator, description: NordVPNSettingDescription) -> None:
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.is_on is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return getattr(self.coordinator.data.settings, self.entity_description.key)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_setting(self.entity_description.key, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_setting(self.entity_description.key, False)

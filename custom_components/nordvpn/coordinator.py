@@ -18,6 +18,7 @@ from ._daemon_models import (
     NordVPNAccount,
     NordVPNAccountEvent,
     NordVPNLoginEvent,
+    NordVPNSetting,
     NordVPNSettings,
     NordVPNStatus,
     NordVPNUpdate,
@@ -254,6 +255,18 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         async with self._command_lock:
             try:
                 await self.client.async_set_connected(connected)
+            except NordVPNError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+
+    async def async_set_setting(self, setting: NordVPNSetting, enabled: bool) -> None:
+        """Serialize settings with connection commands; leave state to push updates."""
+        async with self._command_lock:
+            try:
+                await self.client.async_set_setting(setting, enabled)
             except NordVPNError as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,

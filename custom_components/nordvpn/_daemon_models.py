@@ -79,13 +79,38 @@ class NordVPNStatus:
 
 @dataclass(frozen=True)
 class NordVPNSettings:
-    """Configured protocol, distinct from the active tunnel's transport."""
+    """Configured preferences, distinct from the active tunnel's status."""
 
     protocol: str | None
+    post_quantum: bool | None = None
+    real_time_protection: bool | None = None
+    auto_connect: bool | None = None
+    lan_discovery: bool | None = None
+    firewall: bool | None = None
+    kill_switch: bool | None = None
 
     @classmethod
     def from_proto(cls, settings: pb.Settings) -> Self:
-        return cls(_PROTOCOLS.get(settings.vpn_protocol, (None, None, None))[0])
+        return cls(
+            protocol=_PROTOCOLS.get(settings.vpn_protocol, (None, None, None))[0],
+            post_quantum=settings.postquantum_vpn,
+            real_time_protection=settings.real_time_protection,
+            auto_connect=settings.auto_connect_data.enabled if settings.HasField("auto_connect_data") else None,
+            lan_discovery=settings.lan_discovery,
+            firewall=settings.firewall,
+            kill_switch=settings.kill_switch,
+        )
+
+
+class NordVPNSetting(StrEnum):
+    """The boolean preferences exposed as configuration switches."""
+
+    POST_QUANTUM = "post_quantum"
+    REAL_TIME_PROTECTION = "real_time_protection"
+    AUTO_CONNECT = "auto_connect"
+    LAN_DISCOVERY = "lan_discovery"
+    FIREWALL = "firewall"
+    KILL_SWITCH = "kill_switch"
 
 
 _SERVICE_STATUSES = {

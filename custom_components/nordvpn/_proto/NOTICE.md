@@ -18,6 +18,7 @@ repository root:
 - `protobuf/daemon/connect.proto`
 - `protobuf/daemon/login.proto`
 - `protobuf/daemon/ping.proto`
+- `protobuf/daemon/set.proto`
 - `protobuf/daemon/settings.proto`
 - `protobuf/daemon/state.proto`
 - `protobuf/daemon/status.proto`

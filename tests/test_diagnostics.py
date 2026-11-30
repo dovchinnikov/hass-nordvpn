@@ -268,9 +268,9 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     await hass.async_block_till_done()
     entry = result["result"]
     await wait_until(lambda: hass.states.get("sensor.nordvpn_login_status").state == "logged_in")
-    assert hass.states.get("sensor.nordvpn_city").state == "unavailable"
-    assert hass.states.get("sensor.nordvpn_rx_bytes").state == "unavailable"
-    assert hass.states.get("sensor.nordvpn_uptime").state == "unavailable"
+    assert hass.states.get("sensor.nordvpn_connection_city").state == "unavailable"
+    assert hass.states.get("sensor.nordvpn_connection_rx_bytes").state == "unavailable"
+    assert hass.states.get("sensor.nordvpn_connection_uptime").state == "unavailable"
     assert hass.states.get("binary_sensor.nordvpn_daemon_availability").state == "on"
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)

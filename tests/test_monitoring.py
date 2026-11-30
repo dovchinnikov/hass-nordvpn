@@ -37,30 +37,30 @@ async def test_all_sensors_and_native_units(hass, entry, client, connected):
     await coordinator.async_refresh()
     sensors = {item.key: NordVPNSensor(coordinator, item) for item in SENSORS}
     assert {key: sensor.native_value for key, sensor in sensors.items()} == {
-        "city": "Amsterdam",
-        "country": "Netherlands",
-        "hostname": "nl1287.nordvpn.com",
-        "ip": "192.0.2.10",
-        "server": "Netherlands #1287",
-        "current_protocol": "UDP",
-        "current_technology": "NordLynx",
+        "connection_city": "Amsterdam",
+        "connection_country": "Netherlands",
+        "connection_hostname": "nl1287.nordvpn.com",
+        "connection_ip": "192.0.2.10",
+        "connection_server": "Netherlands #1287",
+        "connection_protocol": "UDP",
+        "connection_technology": "NordLynx",
         "protocol": "NordLynx",
-        "post_quantum": "enabled",
+        "connection_post_quantum": "enabled",
         "status": "connected",
-        "tx_bytes": 2**54 + 1,
-        "rx_bytes": 2**55 + 3,
-        "uptime": 123.456789,
+        "connection_tx_bytes": 2**54 + 1,
+        "connection_rx_bytes": 2**55 + 3,
+        "connection_uptime": 123.456789,
     }
-    for key in ("tx_bytes", "rx_bytes"):
+    for key in ("connection_tx_bytes", "connection_rx_bytes"):
         sensor = sensors[key]
         assert sensor.native_unit_of_measurement == "B"
         assert sensor.device_class == "data_size"
         assert sensor.state_class == "total_increasing"
         assert type(sensor.native_value) is int
-    assert sensors["uptime"].native_unit_of_measurement == "s"
-    assert sensors["uptime"].device_class == "duration"
-    assert sensors["uptime"].state_class is None
-    assert sensors["post_quantum"].options == ["enabled", "disabled"]
+    assert sensors["connection_uptime"].native_unit_of_measurement == "s"
+    assert sensors["connection_uptime"].device_class == "duration"
+    assert sensors["connection_uptime"].state_class is None
+    assert sensors["connection_post_quantum"].options == ["enabled", "disabled"]
     assert len({frozenset(sensor.device_info["identifiers"]) for sensor in sensors.values()}) == 1
     await coordinator.async_shutdown()
 
@@ -136,7 +136,10 @@ async def test_status_poll_failure_only_affects_monitoring(hass, entry, client, 
     await coordinator.monitoring.async_refresh()
     assert not coordinator.monitoring.last_update_success
     assert coordinator.last_update_success
-    assert all(sensor.available == (key not in {"rx_bytes", "tx_bytes", "uptime"}) for key, sensor in sensors.items())
+    assert all(
+        sensor.available == (key not in {"connection_rx_bytes", "connection_tx_bytes", "connection_uptime"})
+        for key, sensor in sensors.items()
+    )
     connected.status_error = None
     await coordinator.monitoring.async_refresh()
     assert all(sensor.available for sensor in sensors.values())

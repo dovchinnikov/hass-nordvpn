@@ -13,6 +13,7 @@ from ._daemon_models import (
     NordVPNAccount,
     NordVPNAccountEvent,
     NordVPNLoginEvent,
+    NordVPNSetting,
     NordVPNSettings,
     NordVPNStatus,
     NordVPNUpdate,
@@ -24,6 +25,54 @@ from ._proto import nordvpn_pb2 as pb
 _SUBSCRIPTION_TIMEOUT = 10.0
 
 _COMMAND_TIMEOUT = 90.0
+
+
+# Each method has its own wire format. The last item identifies a oneof success
+# field; Payload responses instead use application codes 1000 and 2000.
+_SETTING_COMMANDS = {
+    NordVPNSetting.POST_QUANTUM: (
+        "SetPostQuantum",
+        pb.SetGenericRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+    NordVPNSetting.REAL_TIME_PROTECTION: (
+        "SetRealTimeProtection",
+        pb.SetRealTimeProtectionRequest,
+        "real_time_protection",
+        pb.SetRealTimeProtectionResponse,
+        "set_real_time_protection_status",
+    ),
+    NordVPNSetting.AUTO_CONNECT: (
+        "SetAutoConnect",
+        pb.SetAutoconnectRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+    NordVPNSetting.LAN_DISCOVERY: (
+        "SetLANDiscovery",
+        pb.SetLANDiscoveryRequest,
+        "enabled",
+        pb.SetLANDiscoveryResponse,
+        "set_lan_discovery_status",
+    ),
+    NordVPNSetting.FIREWALL: (
+        "SetFirewall",
+        pb.SetGenericRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+    NordVPNSetting.KILL_SWITCH: (
+        "SetKillSwitch",
+        pb.SetKillSwitchRequest,
+        "kill_switch",
+        pb.Payload,
+        None,
+    ),
+}
 
 
 # Only method-specific, documented results are accepted. 3073 means a paused
@@ -44,11 +93,17 @@ class NordVPNConnectionError(NordVPNError):
 
 
 class NordVPNCommandError(NordVPNError):
-    """The daemon rejected or did not complete a connection command."""
+    """The daemon rejected or did not complete a command."""
 
-    def __init__(self, code: int | None = None) -> None:
+    def __init__(self, code: int | None = None, *, message: str | None = None) -> None:
         self.code = code
-        super().__init__(f"Daemon returned application code {code}" if code is not None else "Daemon stream ended without a final result")
+        super().__init__(
+            message
+            if message is not None
+            else f"Daemon returned application code {code}"
+            if code is not None
+            else "Daemon stream ended without a final result"
+        )
 
 
 class NordVPNClient:
@@ -103,6 +158,20 @@ class NordVPNClient:
             request_serializer=pb.Empty.SerializeToString,
             response_deserializer=pb.Payload.FromString,
         )
+        self._setting_calls = {
+            setting: self._channel.unary_unary(
+                f"/pb.Daemon/{method}",
+                request_serializer=request_type.SerializeToString,
+                response_deserializer=response_type.FromString,
+            )
+            for setting, (
+                method,
+                request_type,
+                _,
+                response_type,
+                _,
+            ) in _SETTING_COMMANDS.items()
+        }
 
     async def async_get_state(self) -> ConnectionState:
         """Read the subscription's initial snapshot and close it."""
@@ -120,7 +189,7 @@ class NordVPNClient:
         return NordVPNStatus.from_proto(response)
 
     async def async_get_settings(self) -> NordVPNSettings:
-        """Read the configured protocol; later settings changes arrive by push."""
+        """Read configured preferences; later changes arrive by push."""
         if self._closed:
             raise NordVPNConnectionError("Daemon client is closed")
         try:
@@ -130,6 +199,27 @@ class NordVPNClient:
         if response.type != 1000 or not response.HasField("data"):
             raise NordVPNConnectionError(f"Daemon rejected settings request (application code {response.type})")
         return NordVPNSettings.from_proto(response.data)
+
+    async def async_set_setting(self, setting: NordVPNSetting, enabled: bool) -> None:
+        """Validate a setting command without assuming or changing local state."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        method, request_type, field, _, status_field = _SETTING_COMMANDS[setting]
+        try:
+            response = await self._setting_calls[setting](request_type(**{field: enabled}), timeout=_COMMAND_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"{method} RPC failed ({err.code().name})") from err
+        if status_field is None:
+            if response.type not in {1000, 2000}:
+                raise NordVPNCommandError(response.type)
+            return
+        result = response.WhichOneof("response")
+        if result == status_field and getattr(response, status_field) in {0, 1}:
+            return
+        if result == "error_code" and response.error_code == pb.ALREADY_SET:
+            return
+        code = getattr(response, result) if result is not None else None
+        raise NordVPNCommandError(code, message=f"{method} returned {result or 'no result'} ({code})")
 
     async def async_get_login_status(self) -> bool:
         """Read login status without accessing or exposing authentication tokens."""

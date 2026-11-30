@@ -6,6 +6,7 @@ import asyncio
 import tempfile
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from functools import partial
 
 import grpc
 import pytest
@@ -33,6 +34,21 @@ class FakeDaemon:
     state: int = pb.DISCONNECTED
     details: dict = field(default_factory=dict)
     protocol: int = pb.VPN_PROTOCOL_NORDLYNX
+    setting_values: dict = field(
+        default_factory=lambda: {
+            "postquantum_vpn": False,
+            "real_time_protection": False,
+            "auto_connect": False,
+            "lan_discovery": True,
+            "firewall": False,
+            "kill_switch": False,
+        }
+    )
+    setting_requests: list[tuple[str, bytes]] = field(default_factory=list)
+    setting_response: object | None = None
+    setting_error: grpc.StatusCode | None = None
+    setting_delay: float = 0
+    apply_settings: bool = True
     logged_in: bool = True
     login_status_code: int = 0
     account_code: int = 1000
@@ -76,11 +92,56 @@ class FakeDaemon:
 
     async def async_start(self) -> None:
         self.server = aio.server()
+        setting_handlers = {}
+        for method, request_type, value_field, setting_field, response_type in (
+            (
+                "SetPostQuantum",
+                pb.SetGenericRequest,
+                "enabled",
+                "postquantum_vpn",
+                pb.Payload,
+            ),
+            (
+                "SetRealTimeProtection",
+                pb.SetRealTimeProtectionRequest,
+                "real_time_protection",
+                "real_time_protection",
+                pb.SetRealTimeProtectionResponse,
+            ),
+            (
+                "SetAutoConnect",
+                pb.SetAutoconnectRequest,
+                "enabled",
+                "auto_connect",
+                pb.Payload,
+            ),
+            (
+                "SetLANDiscovery",
+                pb.SetLANDiscoveryRequest,
+                "enabled",
+                "lan_discovery",
+                pb.SetLANDiscoveryResponse,
+            ),
+            ("SetFirewall", pb.SetGenericRequest, "enabled", "firewall", pb.Payload),
+            (
+                "SetKillSwitch",
+                pb.SetKillSwitchRequest,
+                "kill_switch",
+                "kill_switch",
+                pb.Payload,
+            ),
+        ):
+            setting_handlers[method] = grpc.unary_unary_rpc_method_handler(
+                partial(self.set_setting, method, value_field, setting_field, response_type),
+                request_deserializer=request_type.FromString,
+                response_serializer=response_type.SerializeToString,
+            )
         self.server.add_generic_rpc_handlers(
             (
                 grpc.method_handlers_generic_handler(
                     "pb.Daemon",
                     {
+                        **setting_handlers,
                         "SubscribeToStateChanges": grpc.unary_stream_rpc_method_handler(
                             self.subscribe,
                             request_deserializer=pb.Empty.FromString,
@@ -173,11 +234,56 @@ class FakeDaemon:
 
     async def settings(self, request, context):
         self.calls.append("Settings")
-        return pb.SettingsResponse(type=self.settings_code, data=pb.Settings(vpn_protocol=self.protocol))
+        return pb.SettingsResponse(type=self.settings_code, data=self.settings_data())
+
+    def settings_data(self):
+        values = dict(self.setting_values)
+        auto_connect = values.pop("auto_connect")
+        return pb.Settings(
+            vpn_protocol=self.protocol,
+            auto_connect_data=pb.AutoconnectData(enabled=auto_connect),
+            **values,
+        )
 
     def push_settings(self, protocol):
         self.protocol = protocol
-        self.publish(pb.AppState(settings_change=pb.Settings(vpn_protocol=protocol)))
+        self.publish(pb.AppState(settings_change=self.settings_data()))
+
+    def push_setting(self, field, enabled):
+        self.setting_values[field] = enabled
+        self.publish(pb.AppState(settings_change=self.settings_data()))
+
+    async def set_setting(self, method, value_field, setting_field, response_type, request, context):
+        self.calls.append(method)
+        self.setting_requests.append((method, request.SerializeToString()))
+        self.started.set()
+        try:
+            if self.setting_delay:
+                await asyncio.sleep(self.setting_delay)
+            if self.setting_error:
+                await context.abort(self.setting_error, "test setting transport error")
+            response = self.setting_response
+            if response is None:
+                if response_type is pb.Payload:
+                    response = pb.Payload(type=1000)
+                elif response_type is pb.SetLANDiscoveryResponse:
+                    response = pb.SetLANDiscoveryResponse(set_lan_discovery_status=0)
+                else:
+                    response = pb.SetRealTimeProtectionResponse(set_real_time_protection_status=0)
+            if response_type is pb.Payload:
+                applied = response.type == 1000
+            else:
+                result = response.WhichOneof("response")
+                applied = result in {
+                    "set_lan_discovery_status",
+                    "set_real_time_protection_status",
+                } and getattr(response, result) in {0, 1}
+            if self.apply_settings and applied:
+                self.push_setting(setting_field, getattr(request, value_field))
+            return response
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
 
     @property
     def connection_calls(self):

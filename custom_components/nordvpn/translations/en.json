@@ -29,29 +29,47 @@
     "switch": {
       "connection": {
         "name": "Connection"
+      },
+      "post_quantum": {
+        "name": "Post-quantum VPN"
+      },
+      "real_time_protection": {
+        "name": "Real-time protection"
+      },
+      "auto_connect": {
+        "name": "Auto-connect"
+      },
+      "lan_discovery": {
+        "name": "LAN discovery"
+      },
+      "firewall": {
+        "name": "Firewall"
+      },
+      "kill_switch": {
+        "name": "Kill switch"
       }
     },
     "sensor": {
-      "city": {
-        "name": "City"
+      "connection_city": {
+        "name": "Connection city"
       },
-      "country": {
-        "name": "Country"
+      "connection_country": {
+        "name": "Connection country"
       },
-      "current_protocol": {
-        "name": "Current protocol"
+      "connection_protocol": {
+        "name": "Connection protocol"
       },
-      "current_technology": {
-        "name": "Current technology"
+      "connection_technology": {
+        "name": "Connection technology"
       },
-      "hostname": {
-        "name": "Hostname"
+      "connection_hostname": {
+        "name": "Connection hostname"
       },
-      "ip": {
-        "name": "IP"
+      "connection_ip": {
+        "name": "Connection IP"
       },
-      "post_quantum": {
-        "name": "Post-quantum VPN",
+      "connection_post_quantum": {
+        "name": "Connection post-quantum VPN",
         "state": {
           "enabled": "Enabled",
           "disabled": "Disabled"
@@ -60,17 +78,17 @@
       "protocol": {
         "name": "Protocol"
       },
-      "server": {
-        "name": "Server"
+      "connection_server": {
+        "name": "Connection server"
       },
-      "tx_bytes": {
-        "name": "TX bytes"
+      "connection_tx_bytes": {
+        "name": "Connection TX bytes"
       },
-      "rx_bytes": {
-        "name": "RX bytes"
+      "connection_rx_bytes": {
+        "name": "Connection RX bytes"
       },
-      "uptime": {
-        "name": "Uptime"
+      "connection_uptime": {
+        "name": "Connection uptime"
       },
       "status": {
         "name": "Status",
@@ -101,7 +119,7 @@
   },
   "exceptions": {
     "command_failed": {
-      "message": "NordVPN connection command failed: {error}"
+      "message": "NordVPN command failed: {error}"
     }
   }
 }
