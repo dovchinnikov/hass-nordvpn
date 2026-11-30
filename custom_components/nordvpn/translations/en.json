@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to NordVPN",
+        "description": "Enter the local daemon socket path visible to Home Assistant. NordVPN must already be installed and logged in. Setup only reads connection status.",
+        "data": {
+          "socket_path": "Unix socket path"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure NordVPN",
+        "description": "Enter the new local daemon socket path.",
+        "data": {
+          "socket_path": "Unix socket path"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the NordVPN daemon. Check that it is running, the socket path is correct, and Home Assistant has permission to access it.",
+      "invalid_socket_path": "Enter an absolute Unix socket path."
+    },
+    "abort": {
+      "already_configured": "This daemon socket is already configured.",
+      "reconfigure_successful": "NordVPN configuration updated."
+    }
+  },
+  "entity": {
+    "switch": {
+      "connection": {
+        "name": "Connection"
+      }
+    },
+    "sensor": {
+      "connection_state": {
+        "name": "Connection state",
+        "state": {
+          "disconnected": "Disconnected",
+          "connecting": "Connecting",
+          "connected": "Connected",
+          "paused": "Paused",
+          "unknown": "Unknown"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "NordVPN connection command failed: {error}"
+    }
+  }
+}

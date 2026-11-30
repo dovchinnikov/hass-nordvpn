@@ -1,0 +1,39 @@
+# GPLv3; attribution terms: see NOTICE.md.
+
+"""Connect Home Assistant to a local NordVPN Linux daemon."""
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+
+from ._transport import NordVPNClient
+from .const import CONF_SOCKET_PATH
+from .coordinator import NordVPNCoordinator
+
+PLATFORMS = (Platform.SENSOR, Platform.SWITCH)
+
+type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> bool:
+    """Subscribe to read-only state and set up the two entities."""
+    client = NordVPNClient(entry.data[CONF_SOCKET_PATH])
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    try:
+        await coordinator.async_config_entry_first_refresh()
+        entry.runtime_data = coordinator
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        await coordinator.async_shutdown()
+        await client.async_close()
+        raise
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> bool:
+    """Unload entities and release the daemon channel."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await entry.runtime_data.async_shutdown()
+    await entry.runtime_data.client.async_close()
+    return True

@@ -1,0 +1,131 @@
+# GPLv3; attribution terms: see NOTICE.md.
+
+"""Pushed state, reconnects, command truthfulness and cancellation."""
+
+import asyncio
+
+import grpc
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.nordvpn import coordinator as coordinator_module
+from custom_components.nordvpn._daemon_models import ConnectionState
+from custom_components.nordvpn.coordinator import NordVPNCoordinator
+
+
+async def test_external_push_without_polling(hass, entry, client, daemon, wait_until):
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    assert coordinator.data == ConnectionState.DISCONNECTED
+    assert coordinator.update_interval is None
+    for state, expected in [
+        (2, "connecting"),
+        (3, "connected"),
+        (4, "paused"),
+        (1, "disconnected"),
+    ]:
+        daemon.push_state(state)
+        await wait_until(lambda expected=expected: coordinator.data == expected)
+    await coordinator.async_refresh()
+    assert daemon.calls == ["SubscribeToStateChanges"]
+    await coordinator.async_shutdown()
+    await wait_until(lambda: not daemon.subscribers)
+
+
+@pytest.mark.parametrize("failure", [None, grpc.StatusCode.UNAVAILABLE])
+async def test_stream_loss_and_recovery(hass, entry, client, daemon, wait_until, monkeypatch, failure):
+    monkeypatch.setattr(coordinator_module, "_RECONNECT_INITIAL_DELAY", 0.02)
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
+    daemon.publish(failure)
+    await wait_until(lambda: not coordinator.last_update_success)
+    await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+    await wait_until(lambda: len(daemon.calls) >= 2)
+    daemon.state = 3
+    daemon.subscription_error = None
+    await wait_until(lambda: coordinator.last_update_success)
+    assert coordinator.data == ConnectionState.CONNECTED
+    assert set(daemon.calls) == {"SubscribeToStateChanges"}
+    await coordinator.async_shutdown()
+
+
+async def test_daemon_restarts_on_same_socket(hass, entry, client, daemon, wait_until, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "_RECONNECT_INITIAL_DELAY", 0.02)
+    monkeypatch.setattr(coordinator_module, "_RECONNECT_MAX_DELAY", 0.05)
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    await daemon.server.stop(0)
+    await wait_until(lambda: not coordinator.last_update_success)
+    daemon.state = 4
+    await daemon.async_start()
+    await wait_until(lambda: coordinator.last_update_success, seconds=5)
+    assert coordinator.data == ConnectionState.PAUSED
+    await coordinator.async_shutdown()
+
+
+async def test_failed_command_preserves_actual_connection(hass, entry, client, daemon):
+    daemon.state = 3
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    daemon.connect_codes = [3000]
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_set_connected(True)
+    assert coordinator.data == ConnectionState.CONNECTED
+    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    await coordinator.async_shutdown()
+
+
+async def test_command_does_not_guess_state(hass, entry, client, daemon, wait_until):
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    await coordinator.async_set_connected(True)
+    assert coordinator.data == ConnectionState.DISCONNECTED
+    daemon.push_state(2)
+    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTING)
+    daemon.push_state(3)
+    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTED)
+    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    await coordinator.async_shutdown()
+
+
+async def test_cancelled_command_keeps_subscription(hass, entry, client, daemon, wait_until):
+    daemon.stream_delay = 60
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    task = asyncio.create_task(coordinator.async_set_connected(True))
+    await daemon.started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    daemon.push_state(3)
+    await wait_until(lambda: coordinator.data == ConnectionState.CONNECTED)
+    assert coordinator.last_update_success
+    assert daemon.calls == ["SubscribeToStateChanges", "Connect"]
+    await coordinator.async_shutdown()
+
+
+async def test_commands_serialized(hass, entry, client, daemon):
+    daemon.stream_delay = 0.01
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    await asyncio.gather(
+        coordinator.async_set_connected(True),
+        coordinator.async_set_connected(False),
+    )
+    assert daemon.calls == ["SubscribeToStateChanges", "Connect", "Disconnect"]
+    await coordinator.async_shutdown()
+
+
+async def test_shutdown_cancels_pending_reconnect(hass, entry, client, daemon, wait_until, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "_RECONNECT_INITIAL_DELAY", 60)
+    coordinator = NordVPNCoordinator(hass, entry, client)
+    await coordinator.async_refresh()
+    daemon.publish(None)
+    await wait_until(lambda: not coordinator.last_update_success)
+    task = coordinator._state_task
+    await coordinator.async_shutdown()
+    assert task.done()
+    assert coordinator._states is None
+    assert daemon.calls == ["SubscribeToStateChanges"]

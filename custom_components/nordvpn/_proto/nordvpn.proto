@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Wire-compatible subset of NordSecurity/nordvpn-linux 6.1.0 daemon protobufs.
+// See NOTICE.md. The private package/file names avoid descriptor collisions.
+syntax = "proto3";
+package nordvpn_ha.pb;
+
+message Empty {}
+message Payload {
+  int64 type = 1;
+  repeated string data = 2;
+}
+message ConnectRequest {
+  string server_tag = 1;
+  string server_group = 11;
+}
+enum ConnectionState {
+  UNKNOWN_STATE = 0;
+  DISCONNECTED = 1;
+  CONNECTING = 2;
+  CONNECTED = 3;
+  PAUSED = 4;
+}
+message StatusResponse {
+  ConnectionState state = 1;
+  // Unused upstream fields are intentionally omitted and handled by protobuf.
+}
+
+enum AppStateError {
+  FAILED_TO_GET_UID = 0;
+}
+message AppState {
+  oneof state {
+    AppStateError error = 1;
+    StatusResponse connection_status = 2;
+  }
+}
