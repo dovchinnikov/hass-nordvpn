@@ -9,8 +9,8 @@ from contextlib import aclosing, suppress
 from dataclasses import dataclass, replace
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from ._catalog import NordVPNLocations
@@ -27,7 +27,7 @@ from ._daemon_models import (
     NordVPNVersionEvent,
 )
 from ._transport import NordVPNClient, NordVPNCommandError, NordVPNError
-from .const import AUTOMATIC_LOCATION, CONF_CITY, CONF_COUNTRY, DOMAIN
+from .const import AUTOMATIC_LOCATION, CONF_CITY, CONF_COUNTRY, CONF_PAUSE_TIMEOUT, DEFAULT_PAUSE_TIMEOUT, DOMAIN, PAUSE_TIMEOUT_OPTIONS
 from .monitoring import NordVPNMeasurements, NordVPNMonitoringCoordinator
 
 _RECONNECT_INITIAL_DELAY = 1.0
@@ -50,6 +50,7 @@ class NordVPNData:
     locations: NordVPNLocations | None = None
     selected_country: str | None = None
     selected_city: str | None = None
+    pause_timeout: str = DEFAULT_PAUSE_TIMEOUT
 
 
 class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
@@ -112,12 +113,22 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         self._queue_account_refresh()
         self._queue_version_refresh()
         self._queue_locations_refresh(countries=True)
+        pause_timeout = self._entry.options.get(CONF_PAUSE_TIMEOUT, DEFAULT_PAUSE_TIMEOUT)
         return NordVPNData(
             status,
             settings,
             selected_country=self._entry.options.get(CONF_COUNTRY),
             selected_city=self._entry.options.get(CONF_CITY),
+            pause_timeout=(pause_timeout if pause_timeout in PAUSE_TIMEOUT_OPTIONS else DEFAULT_PAUSE_TIMEOUT),
         )
+
+    @callback
+    def async_select_pause_timeout(self, option: str) -> None:
+        """Save the next pause duration without touching a running daemon timer."""
+        if option not in PAUSE_TIMEOUT_OPTIONS:
+            raise ServiceValidationError(f"Unsupported pause timeout: {option}")
+        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_PAUSE_TIMEOUT: option})
+        self.async_set_updated_data(replace(self.data, pause_timeout=option))
 
     def _save_destination(self, country: str | None, city: str | None) -> None:
         """Store the chosen destination through HA's native config-entry API."""
@@ -376,9 +387,8 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                 # Interrupt it first, including connections started outside HA.
                 await self.client.async_cancel_connect()
             async with self._command_lock:
-                if connected and self.data.selected_country is not None:
-                    tag = self._destination_tag(self.data.selected_country, self.data.selected_city)
-                    await self.client.async_set_connected(True, server_tag=tag)
+                if connected:
+                    await self._async_connect()
                 else:
                     # Disconnect also handles a connect that won the cancel race.
                     await self.client.async_set_connected(connected)
@@ -388,6 +398,32 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                 translation_key="command_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+    async def _async_connect(self) -> None:
+        """Connect using saved preferences while the command lock is held."""
+        tag = self._destination_tag(self.data.selected_country, self.data.selected_city) if self.data.selected_country is not None else None
+        await self.client.async_set_connected(True, server_tag=tag)
+
+    async def async_toggle_pause(self) -> None:
+        """Pause while connected or connect early while paused; follow pushed state."""
+        async with self._command_lock:
+            try:
+                if (
+                    not self.subscription_available
+                    or not self.last_update_success
+                    or self.data.status.state not in {ConnectionState.CONNECTED, ConnectionState.PAUSED}
+                ):
+                    raise NordVPNCommandError(message="VPN must be connected or paused to toggle pause")
+                if self.data.status.state == ConnectionState.PAUSED:
+                    await self._async_connect()
+                else:
+                    await self.client.async_pause(PAUSE_TIMEOUT_OPTIONS[self.data.pause_timeout])
+            except NordVPNError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
 
     async def async_set_setting(self, setting: NordVPNSetting, enabled: bool) -> None:
         """Serialize settings with connection commands; leave state to push updates."""

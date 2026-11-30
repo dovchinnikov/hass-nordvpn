@@ -84,11 +84,15 @@ class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Keep a connecting tunnel on so it can be switched off to cancel."""
+        """Keep connecting and paused sessions on so Off can cancel them."""
         state = self.coordinator.data.status.state
         if state == ConnectionState.UNKNOWN:
             return None
-        return state in {ConnectionState.CONNECTING, ConnectionState.CONNECTED}
+        return state in {
+            ConnectionState.CONNECTING,
+            ConnectionState.CONNECTED,
+            ConnectionState.PAUSED,
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_connected(True)

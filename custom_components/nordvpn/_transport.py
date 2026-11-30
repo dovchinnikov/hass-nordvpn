@@ -23,10 +23,17 @@ from ._daemon_models import (
     NordVPNVersionEvent,
 )
 from ._proto import nordvpn_pb2 as pb
+from .const import PAUSE_TIMEOUT_OPTIONS
 
 _SUBSCRIPTION_TIMEOUT = 10.0
 
 _COMMAND_TIMEOUT = 90.0
+
+
+_PAUSE_ERRORS = {
+    2000: "VPN must be connected and not already paused",
+    3058: "Cannot pause a Meshnet exit-node connection",
+}
 
 
 _PROTOCOL_ERRORS = {
@@ -187,6 +194,11 @@ class NordVPNClient:
         self._connect_cancel = self._channel.unary_unary(
             "/pb.Daemon/ConnectCancel",
             request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.Payload.FromString,
+        )
+        self._pause = self._channel.unary_unary(
+            "/pb.Daemon/PauseConnection",
+            request_serializer=pb.PauseRequest.SerializeToString,
             response_deserializer=pb.Payload.FromString,
         )
         self._setting_calls = {
@@ -399,6 +411,23 @@ class NordVPNClient:
         if kind == "version_health":
             return NordVPNVersionEvent()
         return None
+
+    async def async_pause(self, seconds: int) -> None:
+        """Ask the daemon to pause and own the automatic reconnection timer."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        if type(seconds) is not int or seconds not in PAUSE_TIMEOUT_OPTIONS.values():
+            raise NordVPNCommandError(message="Unsupported pause duration")
+        try:
+            response = await self._pause(pb.PauseRequest(seconds=seconds), timeout=_COMMAND_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"PauseConnection RPC failed ({err.code().name})") from err
+        if response.type != 1000:
+            reason = _PAUSE_ERRORS.get(response.type, "VPN pause rejected")
+            raise NordVPNCommandError(
+                response.type,
+                message=f"{reason} (application code {response.type})",
+            )
 
     async def async_cancel_connect(self) -> None:
         """Interrupt the daemon's pending connection without waiting for Connect."""

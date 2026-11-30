@@ -18,6 +18,7 @@ repository root:
 - `protobuf/daemon/config/vpn_protocol.proto`
 - `protobuf/daemon/connect.proto`
 - `protobuf/daemon/login.proto`
+- `protobuf/daemon/pause.proto`
 - `protobuf/daemon/ping.proto`
 - `protobuf/daemon/set.proto`
 - `protobuf/daemon/settings.proto`

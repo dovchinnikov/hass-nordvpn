@@ -1,6 +1,6 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""Select the daemon's configured VPN protocol."""
+"""Select VPN protocol, destination and the next pause timeout."""
 
 from typing import ClassVar
 
@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NordVPNConfigEntry
 from ._daemon_models import VPN_PROTOCOL_OPTIONS
-from .const import AUTOMATIC_LOCATION
+from .const import AUTOMATIC_LOCATION, PAUSE_TIMEOUT_OPTIONS
 from .coordinator import NordVPNCoordinator
 from .entity import NordVPNEntity
 
@@ -28,8 +28,27 @@ async def async_setup_entry(
             NordVPNProtocolSelect(entry.runtime_data),
             NordVPNLocationSelect(entry.runtime_data, city=False),
             NordVPNLocationSelect(entry.runtime_data, city=True),
+            NordVPNPauseTimeoutSelect(entry.runtime_data),
         ]
     )
+
+
+class NordVPNPauseTimeoutSelect(NordVPNEntity, SelectEntity):
+    """Persist the duration used by the Pause button in native HA options."""
+
+    _attr_translation_key = "pause_timeout"
+    _attr_icon = "mdi:timer-pause-outline"
+    _attr_options: ClassVar[list[str]] = list(PAUSE_TIMEOUT_OPTIONS)
+
+    def __init__(self, coordinator: NordVPNCoordinator) -> None:
+        super().__init__(coordinator, "pause_timeout")
+
+    @property
+    def current_option(self) -> str:
+        return self.coordinator.data.pause_timeout
+
+    async def async_select_option(self, option: str) -> None:
+        self.coordinator.async_select_pause_timeout(option)
 
 
 class NordVPNProtocolSelect(NordVPNEntity, SelectEntity):

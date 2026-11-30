@@ -131,12 +131,13 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     assert entry.state == ConfigEntryState.LOADED
     registry = entity_registry.async_get(hass)
     entities = entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 25
+    assert len(entities) == 27
     assert {entity.domain for entity in entities} == {
         "sensor",
         "switch",
         "binary_sensor",
         "select",
+        "button",
     }
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1
@@ -160,11 +161,14 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
     await wait_until(
-        lambda: {hass.states.get(entity.entity_id).state for entity in enabled if entity.domain != "binary_sensor"} == {"unavailable"}
+        lambda: (
+            {hass.states.get(entity.entity_id).state for entity in enabled if entity.domain not in {"binary_sensor", "button"}}
+            == {"unavailable"}
+        )
     )
     daemon.state = 4
     daemon.subscription_error = None
-    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in controls} == {"off", "paused"})
+    await wait_until(lambda: {hass.states.get(entity.entity_id).state for entity in controls} == {"on", "paused"})
     client = entry.runtime_data.client
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert client._closed

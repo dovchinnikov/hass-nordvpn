@@ -14,6 +14,18 @@ CONF_SOCKET_PATH = "socket_path"
 
 CONF_POLL_INTERVAL = "poll_interval"
 
+CONF_PAUSE_TIMEOUT = "pause_timeout"
+
 DEFAULT_SOCKET_PATH = "/run/nordvpn/nordvpnd.sock"
 
 DEFAULT_POLL_INTERVAL = 1
+
+DEFAULT_PAUSE_TIMEOUT = "15m"
+
+PAUSE_TIMEOUT_OPTIONS = {
+    "5m": 300,
+    "15m": 900,
+    "30m": 1800,
+    "1h": 3600,
+    "24h": 86400,
+}

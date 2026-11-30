@@ -108,6 +108,11 @@ class FakeDaemon:
     cancel_error: grpc.StatusCode | None = None
     connect_pending: bool = False
     connect_interrupted: asyncio.Event = field(default_factory=asyncio.Event)
+    pause_code: int = 1000
+    pause_error: grpc.StatusCode | None = None
+    pause_delay: float = 0
+    apply_pause: bool = True
+    pause_requests: list[int] = field(default_factory=list)
     calls: list[str] = field(default_factory=list)
     started: asyncio.Event = field(default_factory=asyncio.Event)
     cancelled: asyncio.Event = field(default_factory=asyncio.Event)
@@ -225,6 +230,11 @@ class FakeDaemon:
                         "ConnectCancel": grpc.unary_unary_rpc_method_handler(
                             self.connect_cancel,
                             request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.Payload.SerializeToString,
+                        ),
+                        "PauseConnection": grpc.unary_unary_rpc_method_handler(
+                            self.pause,
+                            request_deserializer=pb.PauseRequest.FromString,
                             response_serializer=pb.Payload.SerializeToString,
                         ),
                     },
@@ -432,6 +442,22 @@ class FakeDaemon:
             return
         async for response in self.command(True, context):
             yield response
+
+    async def pause(self, request, context):
+        self.calls.append("PauseConnection")
+        self.pause_requests.append(request.seconds)
+        self.started.set()
+        try:
+            if self.pause_delay:
+                await asyncio.sleep(self.pause_delay)
+            if self.pause_error:
+                await context.abort(self.pause_error, "test pause error")
+            if self.pause_code == 1000 and self.apply_pause:
+                self.push_state(pb.PAUSED)
+            return pb.Payload(type=self.pause_code)
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
 
     async def connect_cancel(self, request, context):
         self.calls.append("ConnectCancel")

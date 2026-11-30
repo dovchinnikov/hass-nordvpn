@@ -20,7 +20,7 @@ from custom_components.nordvpn.switch import NordVPNConnectionSwitch
         ("disconnected", False),
         ("connecting", True),
         ("connected", True),
-        ("paused", False),
+        ("paused", True),
         ("unknown", None),
     ],
 )

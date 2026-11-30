@@ -26,6 +26,11 @@
     }
   },
   "entity": {
+    "button": {
+      "pause": {
+        "name": "Pause"
+      }
+    },
     "switch": {
       "connection": {
         "name": "Connection"
@@ -152,6 +157,16 @@
       }
     },
     "select": {
+      "pause_timeout": {
+        "name": "Pause timeout",
+        "state": {
+          "5m": "5 minutes",
+          "15m": "15 minutes",
+          "30m": "30 minutes",
+          "1h": "1 hour",
+          "24h": "24 hours"
+        }
+      },
       "protocol": {
         "name": "Protocol"
       },
