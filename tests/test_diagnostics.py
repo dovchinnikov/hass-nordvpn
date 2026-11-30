@@ -12,7 +12,7 @@ from custom_components.nordvpn.binary_sensor import NordVPNDaemonAvailabilitySen
 from custom_components.nordvpn.coordinator import NordVPNCoordinator, NordVPNData
 from custom_components.nordvpn.sensor import (
     SENSORS,
-    NordVPNLoginSensor,
+    NordVPNAccountSensor,
     NordVPNSensor,
     NordVPNVersionSensor,
 )
@@ -26,7 +26,7 @@ async def ready(coordinator, wait_until):
 async def test_initial_diagnostics_and_metadata(hass, entry, client, daemon, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
-    login = NordVPNLoginSensor(coordinator)
+    login = NordVPNAccountSensor(coordinator)
     version = NordVPNVersionSensor(coordinator)
     availability = NordVPNDaemonAvailabilitySensor(coordinator)
     assert login.native_value == "logged_in"
@@ -56,7 +56,7 @@ async def test_logged_out_snapshot_never_requests_account(hass, entry, client, d
     coordinator = NordVPNCoordinator(hass, entry, client)
     await coordinator.async_refresh()
     await wait_until(lambda: coordinator.data.logged_in is False)
-    login = NordVPNLoginSensor(coordinator)
+    login = NordVPNAccountSensor(coordinator)
     assert login.native_value == "logged_out" and login.available
     assert login.extra_state_attributes == {}
     assert "AccountInfo" not in daemon.calls
@@ -66,7 +66,7 @@ async def test_logged_out_snapshot_never_requests_account(hass, entry, client, d
 async def test_logout_clears_attributes_immediately_and_login_refreshes_them(hass, entry, client, daemon, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
-    login = NordVPNLoginSensor(coordinator)
+    login = NordVPNAccountSensor(coordinator)
     reads = daemon.calls.count("IsLoggedIn")
     daemon.push_login(False)
     await wait_until(lambda: login.native_value == "logged_out")
@@ -141,7 +141,7 @@ async def test_daemon_availability_goes_off_and_recovers_from_stream(hass, entry
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
     availability = NordVPNDaemonAvailabilitySensor(coordinator)
-    login = NordVPNLoginSensor(coordinator)
+    login = NordVPNAccountSensor(coordinator)
     version = NordVPNVersionSensor(coordinator)
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
@@ -169,7 +169,7 @@ async def test_diagnostic_failures_are_isolated(hass, entry, client, daemon, wai
     assert coordinator.last_update_success
     assert NordVPNDaemonAvailabilitySensor(coordinator).is_on
     assert NordVPNSensor(coordinator, next(item for item in SENSORS if item.key == "status")).available
-    login = NordVPNLoginSensor(coordinator)
+    login = NordVPNAccountSensor(coordinator)
     version = NordVPNVersionSensor(coordinator)
     if kind == "login":
         assert not login.available and version.available
@@ -200,7 +200,7 @@ async def test_missing_values_are_unavailable_for_every_sensor(hass, entry, clie
         sensor = NordVPNSensor(coordinator, description)
         assert sensor.available is (description.key == "status" and state != ConnectionState.UNKNOWN)
         assert sensor.extra_state_attributes == {}
-    assert not NordVPNLoginSensor(coordinator).available
+    assert not NordVPNAccountSensor(coordinator).available
     assert not NordVPNVersionSensor(coordinator).available
     await coordinator.async_shutdown()
 
@@ -267,7 +267,7 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     )
     await hass.async_block_till_done()
     entry = result["result"]
-    await wait_until(lambda: hass.states.get("sensor.nordvpn_login_status").state == "logged_in")
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_account").state == "logged_in")
     assert hass.states.get("sensor.nordvpn_connection_city") is None
     assert hass.states.get("sensor.nordvpn_connection_rx_bytes") is None
     assert hass.states.get("sensor.nordvpn_connection_uptime") is None
@@ -280,5 +280,86 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
     await wait_until(lambda: hass.states.get("binary_sensor.nordvpn_daemon_availability").state == "off")
-    assert hass.states.get("sensor.nordvpn_login_status").state == "unavailable"
+    assert hass.states.get("sensor.nordvpn_account").state == "unavailable"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_account_default_id_and_translated_attributes(hass, daemon, wait_until):
+    from homeassistant import config_entries
+    from homeassistant.helpers import entity_registry, translation
+
+    daemon.account_details.update(
+        last_dedicated_ip_expires_at="2027-10-01T00:00:00Z",
+        dedicated_servers_service_expires_at="2027-11-01T00:00:00Z",
+    )
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": daemon.socket_path},
+    )
+    entry = result["result"]
+    await hass.async_block_till_done()
+    entity_id = "sensor.nordvpn_account"
+    await wait_until(lambda: "email" in hass.states.get(entity_id).attributes)
+    assert hass.states.get(entity_id).name == "NordVPN Account"
+    assert hass.states.get("sensor.nordvpn_login_status") is None
+    registry = entity_registry.async_get(hass)
+    assert registry.async_get(entity_id).unique_id == f"{entry.entry_id}_login_status"
+    assert registry.async_get(entity_id).translation_key == "account"
+    translations = await translation.async_get_translations(hass, "en", "entity", {"nordvpn"})
+    labels = {
+        "email": "Account Email",
+        "username": "Account Username",
+        "subscription_status": "Account Subscription status",
+        "subscription_expires_at": "Account Subscription expires at",
+        "mfa_status": "Account MFA status",
+        "created_on": "Account Created on",
+        "dedicated_ip_status": "Account Dedicated IP status",
+        "dedicated_ip_expires_at": "Account Dedicated IP expires at",
+        "dedicated_server_status": "Account Dedicated server status",
+        "dedicated_server_expires_at": "Account Dedicated server expires at",
+    }
+    attributes = hass.states.get(entity_id).attributes
+    for key, label in labels.items():
+        assert key in attributes
+        assert translations[f"component.nordvpn.entity.sensor.account.state_attributes.{key}.name"] == label
+    assert attributes["mfa_status"] == "enabled"
+    assert attributes["dedicated_ip_status"] == "inactive"
+    for key in [
+        "subscription_status",
+        "dedicated_ip_status",
+        "dedicated_server_status",
+    ]:
+        for value in ["active", "inactive"]:
+            assert translations[f"component.nordvpn.entity.sensor.account.state_attributes.{key}.state.{value}"] == value.capitalize()
+    assert translations["component.nordvpn.entity.sensor.account.state_attributes.mfa_status.state.enabled"] == "Enabled"
+    assert translations["component.nordvpn.entity.sensor.account.state_attributes.mfa_status.state.disabled"] == "Disabled"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_existing_login_sensor_id_is_preserved(hass, daemon, wait_until):
+    from homeassistant import config_entries
+    from homeassistant.helpers import entity_registry
+
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": daemon.socket_path},
+    )
+    entry = result["result"]
+    await hass.async_block_till_done()
+    registry = entity_registry.async_get(hass)
+    original = registry.async_get("sensor.nordvpn_account")
+    # Recreate an existing installation's registered ID using HA's native API.
+    registry.async_update_entity(original.entity_id, new_entity_id="sensor.nordvpn_login_status")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await wait_until(lambda: hass.states.get("sensor.nordvpn_login_status").state == "logged_in")
+    current = registry.async_get("sensor.nordvpn_login_status")
+    assert current.unique_id == original.unique_id == f"{entry.entry_id}_login_status"
+    assert current.translation_key == "account"
+    assert hass.states.get("sensor.nordvpn_login_status").name == "NordVPN Account"
+    assert hass.states.get("sensor.nordvpn_account") is None
+    assert len(entity_registry.async_entries_for_config_entry(registry, entry.entry_id)) == 27
     assert await hass.config_entries.async_unload(entry.entry_id)

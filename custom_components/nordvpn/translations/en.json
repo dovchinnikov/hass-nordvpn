@@ -140,15 +140,63 @@
           }
         }
       },
-      "login_status": {
-        "name": "Login status",
+      "version": {
+        "name": "Version"
+      },
+      "account": {
+        "name": "Account",
         "state": {
           "logged_in": "Logged in",
           "logged_out": "Logged out"
+        },
+        "state_attributes": {
+          "email": {
+            "name": "Account Email"
+          },
+          "username": {
+            "name": "Account Username"
+          },
+          "subscription_status": {
+            "name": "Account Subscription status",
+            "state": {
+              "active": "Active",
+              "inactive": "Inactive"
+            }
+          },
+          "subscription_expires_at": {
+            "name": "Account Subscription expires at"
+          },
+          "mfa_status": {
+            "name": "Account MFA status",
+            "state": {
+              "enabled": "Enabled",
+              "disabled": "Disabled"
+            }
+          },
+          "created_on": {
+            "name": "Account Created on"
+          },
+          "dedicated_ip_status": {
+            "name": "Account Dedicated IP status",
+            "state": {
+              "active": "Active",
+              "inactive": "Inactive"
+            }
+          },
+          "dedicated_ip_expires_at": {
+            "name": "Account Dedicated IP expires at"
+          },
+          "dedicated_server_status": {
+            "name": "Account Dedicated server status",
+            "state": {
+              "active": "Active",
+              "inactive": "Inactive"
+            }
+          },
+          "dedicated_server_expires_at": {
+            "name": "Account Dedicated server expires at"
+          }
         }
-      },
-      "version": {
-        "name": "Version"
       }
     },
     "binary_sensor": {

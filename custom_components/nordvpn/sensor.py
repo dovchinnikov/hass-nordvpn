@@ -146,7 +146,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             *(NordVPNSensor(entry.runtime_data, description) for description in SENSORS),
-            NordVPNLoginSensor(entry.runtime_data),
+            NordVPNAccountSensor(entry.runtime_data),
             NordVPNVersionSensor(entry.runtime_data),
         ]
     )
@@ -216,16 +216,17 @@ class NordVPNSensor(NordVPNValueSensor):
         return getattr(data.status, self.entity_description.field)
 
 
-class NordVPNLoginSensor(NordVPNValueSensor):
+class NordVPNAccountSensor(NordVPNValueSensor):
     """Login state and non-secret account details from snapshots and events."""
 
-    _attr_translation_key = "login_status"
+    _attr_translation_key = "account"
     _attr_icon = "mdi:account-check"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options: ClassVar[list[str]] = ["logged_in", "logged_out"]
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: NordVPNCoordinator) -> None:
+        # Keep the existing unique ID so registered HA entities retain their IDs.
         super().__init__(coordinator, "login_status")
 
     @property
