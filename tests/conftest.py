@@ -49,7 +49,13 @@ class FakeDaemon:
     countries_delay: float = 0
     cities_delay: float = 0
     catalog_requests: list[tuple[str, str, int]] = field(default_factory=list)
+    servers_by_protocol: dict[int, pb.ServersResponse] = field(default_factory=dict)
+    group_names: list[str] = field(default_factory=lambda: ["Standard_VPN_Servers"])
+    servers_error: grpc.StatusCode | None = None
+    groups_error: grpc.StatusCode | None = None
+    servers_delay: float = 0
     connect_requests: list[str] = field(default_factory=list)
+    connect_groups: list[str] = field(default_factory=list)
     setting_values: dict = field(
         default_factory=lambda: {
             "postquantum_vpn": False,
@@ -220,6 +226,16 @@ class FakeDaemon:
                             request_deserializer=pb.CitiesRequest.FromString,
                             response_serializer=pb.ServerGroupsList.SerializeToString,
                         ),
+                        "GetServers": grpc.unary_unary_rpc_method_handler(
+                            self.get_servers,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.ServersResponse.SerializeToString,
+                        ),
+                        "Groups": grpc.unary_unary_rpc_method_handler(
+                            self.groups,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.ServerGroupsList.SerializeToString,
+                        ),
                         "SetVPNProtocol": grpc.unary_unary_rpc_method_handler(
                             self.set_protocol,
                             request_deserializer=pb.SetVPNProtocolRequest.FromString,
@@ -381,6 +397,21 @@ class FakeDaemon:
             await context.abort(self.cities_error, "test cities error")
         return response
 
+    async def get_servers(self, request, context):
+        self.calls.append("GetServers")
+        response = self.servers_by_protocol.get(self.protocol, pb.ServersResponse(servers=pb.ServersMap()))
+        if self.servers_delay:
+            await asyncio.sleep(self.servers_delay)
+        if self.servers_error:
+            await context.abort(self.servers_error, "test servers error")
+        return response
+
+    async def groups(self, request, context):
+        self.calls.append("Groups")
+        if self.groups_error:
+            await context.abort(self.groups_error, "test groups error")
+        return pb.ServerGroupsList(type=1000, servers=[pb.ServerGroup(name=name) for name in self.group_names])
+
     async def set_protocol(self, request, context):
         self.calls.append("SetVPNProtocol")
         self.protocol_requests.append(request.SerializeToString())
@@ -438,7 +469,20 @@ class FakeDaemon:
 
     @property
     def connection_calls(self):
-        return [call for call in self.calls if call not in {"IsLoggedIn", "AccountInfo", "Ping", "Countries", "Cities"}]
+        return [
+            call
+            for call in self.calls
+            if call
+            not in {
+                "IsLoggedIn",
+                "AccountInfo",
+                "Ping",
+                "Countries",
+                "Cities",
+                "GetServers",
+                "Groups",
+            }
+        ]
 
     async def is_logged_in(self, request, context):
         self.calls.append("IsLoggedIn")
@@ -485,8 +529,8 @@ class FakeDaemon:
         self.publish(pb.AppState(version_health=pb.VersionHealthStatus(status_code=0)))
 
     async def connect(self, request, context):
-        assert request.server_group == ""
         self.connect_requests.append(request.server_tag)
+        self.connect_groups.append(request.server_group)
         if self.connect_pending:
             self.calls.append("Connect")
             self.push_state(pb.CONNECTING)

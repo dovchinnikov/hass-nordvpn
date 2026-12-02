@@ -16,12 +16,14 @@ repository root:
 - `protobuf/daemon/cities.proto`
 - `protobuf/daemon/common.proto`
 - `protobuf/daemon/config/analytics_consent.proto`
+- `protobuf/daemon/config/group.proto`
 - `protobuf/daemon/config/vpn_protocol.proto`
 - `protobuf/daemon/connect.proto`
 - `protobuf/daemon/features.proto`
 - `protobuf/daemon/login.proto`
 - `protobuf/daemon/pause.proto`
 - `protobuf/daemon/ping.proto`
+- `protobuf/daemon/servers.proto`
 - `protobuf/daemon/set.proto`
 - `protobuf/daemon/settings.proto`
 - `protobuf/daemon/state.proto`

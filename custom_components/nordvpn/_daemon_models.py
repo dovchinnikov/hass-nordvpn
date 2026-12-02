@@ -21,6 +21,17 @@ class ConnectionState(StrEnum):
     UNKNOWN = "unknown"
 
 
+class NordVPNServerGroup(StrEnum):
+    """Current group tags accepted by NordVPN's daemon."""
+
+    DOUBLE_VPN = "double_vpn"
+    ONION_OVER_VPN = "onion_over_vpn"
+    DEDICATED_IP = "dedicated_ip"
+    DEDICATED_SERVER = "dedicated_server"
+    OBFUSCATED = "obfuscated"
+    STANDARD = "standard_vpn_servers"
+
+
 _STATES = {
     pb.DISCONNECTED: ConnectionState.DISCONNECTED,
     pb.CONNECTING: ConnectionState.CONNECTING,
@@ -43,6 +54,16 @@ _SERVER_GROUPS = {
     pb.OVPN_OBFUSCATED: "openvpn_obfuscated",
     pb.DEDICATED_SERVER: "dedicated_server",
     pb.NW_OBFUSCATED: "nordwhisper_obfuscated",
+}
+
+
+CATALOG_GROUPS = {
+    pb.DOUBLE_VPN: NordVPNServerGroup.DOUBLE_VPN,
+    pb.ONION_OVER_VPN: NordVPNServerGroup.ONION_OVER_VPN,
+    pb.DEDICATED_IP: NordVPNServerGroup.DEDICATED_IP,
+    pb.DEDICATED_SERVER: NordVPNServerGroup.DEDICATED_SERVER,
+    pb.NW_OBFUSCATED: NordVPNServerGroup.OBFUSCATED,
+    pb.STANDARD_VPN_SERVERS: NordVPNServerGroup.STANDARD,
 }
 
 
@@ -184,7 +205,33 @@ class NordVPNLocation:
     tag: str
 
     def matches(self, value: str | None) -> bool:
-        return value is not None and self.name.casefold() == " ".join(value.replace("_", " ").split()).casefold()
+        return value is not None and self.name.casefold() == _location_name(value)
+
+
+def _location_name(value: str) -> str:
+    return " ".join(value.replace("_", " ").split()).casefold()
+
+
+@dataclass(frozen=True)
+class NordVPNServer:
+    """A named server available under the daemon's configured protocol."""
+
+    server_id: int
+    hostname: str
+    country_code: str
+    country: str
+    city: str
+    groups: frozenset[NordVPNServerGroup]
+
+    @property
+    def tag(self) -> str:
+        # Connect expects the first hostname label (e.g. nl123).
+        return self.hostname.partition(".")[0]
+
+    def matches_location(self, country: str | None, city: str | None) -> bool:
+        return (country is None or _location_name(country) in {self.country_code.casefold(), _location_name(self.country)}) and (
+            city is None or _location_name(city) == _location_name(self.city)
+        )
 
 
 class NordVPNSetting(StrEnum):
@@ -217,7 +264,7 @@ _MFA_STATUSES = {
 
 @dataclass(frozen=True)
 class NordVPNAccount:
-    """Non-secret account metadata, kept only on the login entity."""
+    """Non-secret account metadata and assigned server IDs for destination choice."""
 
     email: str | None
     username: str | None
@@ -229,6 +276,7 @@ class NordVPNAccount:
     dedicated_ip_expires_at: str | None
     dedicated_server_status: str | None
     dedicated_server_expires_at: str | None
+    dedicated_ip_server_ids: frozenset[int] = frozenset()
 
     @classmethod
     def from_proto(cls, account: pb.AccountResponse) -> Self:
@@ -243,10 +291,15 @@ class NordVPNAccount:
             dedicated_ip_expires_at=account.last_dedicated_ip_expires_at or None,
             dedicated_server_status=_SERVICE_STATUSES.get(account.dedicated_server_status),
             dedicated_server_expires_at=account.dedicated_servers_service_expires_at or None,
+            dedicated_ip_server_ids=frozenset(
+                server_id for allocation in account.dedicated_ip_services for server_id in allocation.server_ids if server_id > 0
+            ),
         )
 
     def attributes(self) -> dict[str, str | None]:
-        return asdict(self)
+        attributes = asdict(self)
+        attributes.pop("dedicated_ip_server_ids")
+        return attributes
 
 
 @dataclass(frozen=True)

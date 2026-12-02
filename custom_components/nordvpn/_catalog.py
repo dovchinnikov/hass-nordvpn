@@ -4,7 +4,7 @@
 
 from dataclasses import dataclass
 
-from ._daemon_models import NordVPNLocation
+from ._daemon_models import NordVPNLocation, NordVPNServer, NordVPNServerGroup
 
 
 @dataclass(frozen=True)
@@ -18,3 +18,12 @@ class NordVPNLocations:
 
     def country(self, value: str | None) -> NordVPNLocation | None:
         return next((item for item in self.countries if item.matches(value)), None)
+
+
+@dataclass(frozen=True)
+class NordVPNServers:
+    """Catalog of protocol-compatible named servers and advertised groups."""
+
+    protocol: str
+    entries: tuple[NordVPNServer, ...] | None
+    advertised_groups: frozenset[NordVPNServerGroup]

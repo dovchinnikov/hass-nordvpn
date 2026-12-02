@@ -10,8 +10,8 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NordVPNConfigEntry
-from ._daemon_models import VPN_PROTOCOL_OPTIONS
-from .const import AUTOMATIC_LOCATION, PAUSE_TIMEOUT_OPTIONS
+from ._daemon_models import VPN_PROTOCOL_OPTIONS, NordVPNServerGroup
+from .const import AUTOMATIC_LOCATION, AUTOMATIC_SERVER_GROUP, PAUSE_TIMEOUT_OPTIONS
 from .coordinator import NordVPNCoordinator
 from .entity import NordVPNEntity
 
@@ -28,6 +28,8 @@ async def async_setup_entry(
             NordVPNProtocolSelect(entry.runtime_data),
             NordVPNLocationSelect(entry.runtime_data, city=False),
             NordVPNLocationSelect(entry.runtime_data, city=True),
+            NordVPNServerSelect(entry.runtime_data, specialty=False),
+            NordVPNServerSelect(entry.runtime_data, specialty=True),
             NordVPNPauseTimeoutSelect(entry.runtime_data),
         ]
     )
@@ -125,3 +127,44 @@ class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_select_location(option, city=self._city)
+
+
+class NordVPNServerSelect(NordVPNEntity, SelectEntity):
+    """Select a named server or a specialty group for manual connections."""
+
+    def __init__(self, coordinator: NordVPNCoordinator, *, specialty: bool) -> None:
+        key = "specialty_server" if specialty else "server"
+        super().__init__(coordinator, key)
+        self._specialty = specialty
+        self._automatic = AUTOMATIC_SERVER_GROUP if specialty else AUTOMATIC_LOCATION
+        self._attr_translation_key = key
+        self._attr_icon = "mdi:server-security" if specialty else "mdi:server"
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        catalog = data.server_catalog
+        if self._specialty:
+            return super().available and (catalog is not None or data.selected_group is not None)
+        return super().available and ((catalog is not None and catalog.entries is not None) or data.selected_server is not None)
+
+    @property
+    def options(self) -> list[str]:
+        data = self.coordinator.data
+        if self._specialty:
+            available = data.available_server_groups(data.selected_country, data.selected_city)
+            values = [group.value for group in NordVPNServerGroup if group in available]
+        else:
+            values = list(dict.fromkeys(server.tag for server in data.manual_servers(data.selected_group)))
+        return [self._automatic, *values]
+
+    @property
+    def current_option(self) -> str | None:
+        data = self.coordinator.data
+        selection = data.selected_group if self._specialty else data.selected_server
+        if selection is None:
+            return self._automatic
+        return selection if selection in self.options else None
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_select_server(option, specialty=self._specialty)

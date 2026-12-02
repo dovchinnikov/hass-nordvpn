@@ -6,9 +6,15 @@ DOMAIN = "nordvpn"
 
 AUTOMATIC_LOCATION = "Automatic"
 
+AUTOMATIC_SERVER_GROUP = "automatic"
+
 CONF_COUNTRY = "country"
 
 CONF_CITY = "city"
+
+CONF_SERVER = "server"
+
+CONF_SERVER_GROUP = "server_group"
 
 CONF_SOCKET_PATH = "socket_path"
 

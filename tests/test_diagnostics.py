@@ -354,5 +354,5 @@ async def test_existing_login_sensor_id_is_preserved(hass, daemon, wait_until):
     assert current.translation_key == "account"
     assert hass.states.get("sensor.nordvpn_login_status").name == "NordVPN Account"
     assert hass.states.get("sensor.nordvpn_account") is None
-    assert len(entity_registry.async_entries_for_config_entry(registry, entry.entry_id)) == 31
+    assert len(entity_registry.async_entries_for_config_entry(registry, entry.entry_id)) == 33
     assert await hass.config_entries.async_unload(entry.entry_id)

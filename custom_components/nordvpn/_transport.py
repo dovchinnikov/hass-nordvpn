@@ -9,12 +9,15 @@ from contextlib import aclosing
 from grpc import aio
 
 from ._daemon_models import (
+    CATALOG_GROUPS,
     VPN_PROTOCOL_IDS,
     ConnectionState,
     NordVPNAccount,
     NordVPNAccountEvent,
     NordVPNLocation,
     NordVPNLoginEvent,
+    NordVPNServer,
+    NordVPNServerGroup,
     NordVPNSetting,
     NordVPNSettings,
     NordVPNStatus,
@@ -225,6 +228,16 @@ class NordVPNClient:
             request_serializer=pb.CitiesRequest.SerializeToString,
             response_deserializer=pb.ServerGroupsList.FromString,
         )
+        self._groups = self._channel.unary_unary(
+            "/pb.Daemon/Groups",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.ServerGroupsList.FromString,
+        )
+        self._servers = self._channel.unary_unary(
+            "/pb.Daemon/GetServers",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.ServersResponse.FromString,
+        )
         self._logged_in = self._channel.unary_unary(
             "/pb.Daemon/IsLoggedIn",
             request_serializer=pb.Empty.SerializeToString,
@@ -334,6 +347,44 @@ class NordVPNClient:
     async def async_get_cities(self, country: str) -> tuple[NordVPNLocation, ...]:
         """Read cities for one daemon-provided country tag."""
         return await self._async_get_locations("Cities", self._cities, pb.CitiesRequest(country=country))
+
+    async def async_get_groups(self) -> frozenset[NordVPNServerGroup]:
+        """Read the destination groups advertised by the daemon."""
+        groups = await self._async_get_locations("Groups", self._groups, pb.Empty())
+        tags = (item.name.casefold().replace(" ", "_") for item in groups)
+        return frozenset(NordVPNServerGroup(tag) for tag in tags if tag in NordVPNServerGroup)
+
+    async def async_get_servers(self) -> tuple[NordVPNServer, ...]:
+        """Read named servers and their locations for the configured protocol."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        try:
+            response = await self._servers(pb.Empty(), timeout=_SUBSCRIPTION_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"GetServers RPC failed ({err.code().name})") from err
+        match response.WhichOneof("response"):
+            case "error":
+                raise NordVPNConnectionError(f"GetServers rejected (application code {response.error})")
+            case None:
+                raise NordVPNConnectionError("GetServers returned no catalog")
+        servers = []
+        for country in response.servers.servers_by_country:
+            for city in country.cities:
+                for server in city.servers:
+                    hostname = server.host_name.strip().lower()
+                    if not hostname or hostname.startswith("."):
+                        continue
+                    servers.append(
+                        NordVPNServer(
+                            server.id,
+                            hostname,
+                            country.country_code,
+                            country.country_name,
+                            city.city_name,
+                            frozenset(CATALOG_GROUPS[group] for group in server.server_groups if group in CATALOG_GROUPS),
+                        )
+                    )
+        return tuple(sorted(servers, key=lambda server: server.hostname))
 
     async def async_set_protocol(self, protocol: str) -> None:
         """Set the configured protocol without reconnecting or guessing state."""
@@ -530,12 +581,21 @@ class NordVPNClient:
         if response.type not in {1000, 2000}:
             raise NordVPNCommandError(response.type)
 
-    async def async_set_connected(self, connected: bool, *, server_tag: str | None = None) -> None:
+    async def async_set_connected(
+        self,
+        connected: bool,
+        *,
+        server_tag: str | None = None,
+        server_group: str | None = None,
+    ) -> None:
         """Consume and validate the entire server stream with a deadline."""
         if self._closed:
             raise NordVPNConnectionError("Daemon client is closed")
         call = (
-            self._connect(pb.ConnectRequest(server_tag=server_tag or ""), timeout=_COMMAND_TIMEOUT)
+            self._connect(
+                pb.ConnectRequest(server_tag=server_tag or "", server_group=server_group or ""),
+                timeout=_COMMAND_TIMEOUT,
+            )
             if connected
             else self._disconnect(pb.Empty(), timeout=_COMMAND_TIMEOUT)
         )
@@ -545,7 +605,7 @@ class NordVPNClient:
         try:
             async for response in call:
                 last_code = response.type
-                if connected and server_tag is not None and last_code == 2000:
+                if connected and (server_tag is not None or server_group) and last_code == 2000:
                     # The daemon has ignored this destination because another
                     # connection is in progress; this is not a successful switch.
                     raise NordVPNCommandError(

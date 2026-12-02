@@ -52,6 +52,32 @@ enum ConnectionServerGroup {
   DEDICATED_SERVER = 99;
   NW_OBFUSCATED = 100;
 }
+message Server {
+  int64 id = 1;
+  string host_name = 4;
+  repeated ConnectionServerGroup server_groups = 6;
+}
+message ServerCity {
+  string city_name = 1;
+  repeated Server servers = 2;
+}
+message ServerCountry {
+  string country_code = 1;
+  repeated ServerCity cities = 2;
+  string country_name = 3;
+}
+message ServersMap { repeated ServerCountry servers_by_country = 1; }
+enum ServersError {
+  NO_ERROR = 0;
+  GET_CONFIG_ERROR = 1;
+  FILTER_SERVERS_ERROR = 2;
+}
+message ServersResponse {
+  oneof response {
+    ServersMap servers = 1;
+    ServersError error = 2;
+  }
+}
 message ConnectionParameters {
   ConnectionSource source = 1;
   string country = 2;
@@ -169,6 +195,7 @@ enum TriState {
   ENABLED = 2;
 }
 message AccountRequest { bool full = 1; }
+message DedicatedIPService { repeated int64 server_ids = 1; }
 message AccountResponse {
   int64 type = 1;
   string username = 2;
@@ -176,6 +203,7 @@ message AccountResponse {
   string subscription_expires_at = 4;
   int64 dedicated_ip_status = 5;
   string last_dedicated_ip_expires_at = 6;
+  repeated DedicatedIPService dedicated_ip_services = 7;
   TriState mfa_status = 8;
   string created_on = 9;
   int64 dedicated_server_status = 10;

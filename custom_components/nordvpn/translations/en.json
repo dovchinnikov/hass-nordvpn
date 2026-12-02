@@ -284,6 +284,20 @@
       },
       "city": {
         "name": "City"
+      },
+      "server": {
+        "name": "Server"
+      },
+      "specialty_server": {
+        "name": "Specialty server",
+        "state": {
+          "automatic": "Automatic",
+          "double_vpn": "Double VPN",
+          "onion_over_vpn": "Onion over VPN",
+          "dedicated_ip": "Dedicated IP",
+          "dedicated_server": "Dedicated Server",
+          "obfuscated": "Obfuscated"
+        }
       }
     }
   },
