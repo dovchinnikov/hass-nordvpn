@@ -37,7 +37,7 @@ async def test_service_info_version_without_version_sensor(hass, daemon, wait_un
     assert device.model == "NordVPN Linux daemon"
     assert device.manufacturer == "Nord Security"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == 26
+    assert len(entities) == 31
     assert not any(e.unique_id == f"{entry.entry_id}_version" for e in entities)
     assert hass.states.get("sensor.nordvpn_version") is None
     assert await hass.config_entries.async_reload(entry.entry_id)

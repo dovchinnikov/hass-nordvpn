@@ -15,8 +15,10 @@ repository root:
 - `protobuf/daemon/account.proto`
 - `protobuf/daemon/cities.proto`
 - `protobuf/daemon/common.proto`
+- `protobuf/daemon/config/analytics_consent.proto`
 - `protobuf/daemon/config/vpn_protocol.proto`
 - `protobuf/daemon/connect.proto`
+- `protobuf/daemon/features.proto`
 - `protobuf/daemon/login.proto`
 - `protobuf/daemon/pause.proto`
 - `protobuf/daemon/ping.proto`
@@ -24,6 +26,7 @@ repository root:
 - `protobuf/daemon/settings.proto`
 - `protobuf/daemon/state.proto`
 - `protobuf/daemon/status.proto`
+- `protobuf/meshnet/service_response.proto`
 
 It retains only the messages and fields used here and changes the local protobuf
 package and filename to avoid descriptor conflicts. The generated Python module

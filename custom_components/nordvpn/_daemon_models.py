@@ -62,6 +62,12 @@ VPN_PROTOCOL_IDS = {details[0]: value for value, details in _PROTOCOLS.items()}
 VPN_PROTOCOL_OPTIONS = tuple(VPN_PROTOCOL_IDS)
 
 
+_ANALYTICS_CONSENT = {
+    pb.CONSENT_GRANTED: True,
+    pb.CONSENT_DENIED: False,
+}
+
+
 @dataclass(frozen=True)
 class NordVPNStatus:
     """An immutable daemon reading, including active tunnel or pause details."""
@@ -146,6 +152,11 @@ class NordVPNSettings:
     lan_discovery: bool | None = None
     firewall: bool | None = None
     kill_switch: bool | None = None
+    routing: bool | None = None
+    arp_ignore: bool | None = None
+    ech: bool | None = None
+    analytics_consent: bool | None = None
+    meshnet: bool | None = None
 
     @classmethod
     def from_proto(cls, settings: pb.Settings) -> Self:
@@ -157,6 +168,11 @@ class NordVPNSettings:
             lan_discovery=settings.lan_discovery,
             firewall=settings.firewall,
             kill_switch=settings.kill_switch,
+            routing=settings.routing,
+            arp_ignore=settings.arp_ignore,
+            ech=settings.ech if settings.vpn_protocol == pb.VPN_PROTOCOL_NORDWHISPER else None,
+            analytics_consent=_ANALYTICS_CONSENT.get(settings.analytics_consent),
+            meshnet=settings.meshnet,
         )
 
 
@@ -180,6 +196,11 @@ class NordVPNSetting(StrEnum):
     LAN_DISCOVERY = "lan_discovery"
     FIREWALL = "firewall"
     KILL_SWITCH = "kill_switch"
+    ROUTING = "routing"
+    ARP_IGNORE = "arp_ignore"
+    ECH = "ech"
+    ANALYTICS_CONSENT = "analytics_consent"
+    MESHNET = "meshnet"
 
 
 _SERVICE_STATUSES = {

@@ -57,6 +57,21 @@
       },
       "kill_switch": {
         "name": "Kill switch"
+      },
+      "routing": {
+        "name": "Routing"
+      },
+      "arp_ignore": {
+        "name": "ARP ignore"
+      },
+      "ech": {
+        "name": "ECH"
+      },
+      "analytics_consent": {
+        "name": "Analytics consent"
+      },
+      "meshnet": {
+        "name": "Meshnet"
       }
     },
     "sensor": {

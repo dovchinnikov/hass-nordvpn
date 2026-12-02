@@ -58,6 +58,11 @@ class FakeDaemon:
             "lan_discovery": True,
             "firewall": False,
             "kill_switch": False,
+            "routing": True,
+            "arp_ignore": False,
+            "ech": False,
+            "analytics_consent": pb.CONSENT_UNDEFINED,
+            "meshnet": False,
         }
     )
     setting_requests: list[tuple[str, bytes]] = field(default_factory=list)
@@ -65,6 +70,8 @@ class FakeDaemon:
     setting_error: grpc.StatusCode | None = None
     setting_delay: float = 0
     apply_settings: bool = True
+    meshnet_feature_enabled: bool = True
+    meshnet_response: pb.MeshnetResponse | None = None
     protocol_requests: list[bytes] = field(default_factory=list)
     protocol_response_code: int = 1000
     protocol_error: grpc.StatusCode | None = None
@@ -161,6 +168,16 @@ class FakeDaemon:
                 "kill_switch",
                 pb.Payload,
             ),
+            ("SetRouting", pb.SetGenericRequest, "enabled", "routing", pb.Payload),
+            ("SetARPIgnore", pb.SetGenericRequest, "enabled", "arp_ignore", pb.Payload),
+            ("SetECH", pb.SetGenericRequest, "enabled", "ech", pb.Payload),
+            (
+                "SetAnalytics",
+                pb.SetGenericRequest,
+                "enabled",
+                "analytics_consent",
+                pb.Payload,
+            ),
         ):
             setting_handlers[method] = grpc.unary_unary_rpc_method_handler(
                 partial(self.set_setting, method, value_field, setting_field, response_type),
@@ -187,6 +204,11 @@ class FakeDaemon:
                             self.settings,
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.SettingsResponse.SerializeToString,
+                        ),
+                        "GetFeatureToggles": grpc.unary_unary_rpc_method_handler(
+                            self.get_feature_toggles,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.FeatureToggles.SerializeToString,
                         ),
                         "Countries": grpc.unary_unary_rpc_method_handler(
                             self.countries,
@@ -240,6 +262,20 @@ class FakeDaemon:
                         ),
                     },
                 ),
+                grpc.method_handlers_generic_handler(
+                    "meshpb.Meshnet",
+                    {
+                        method: grpc.unary_unary_rpc_method_handler(
+                            partial(self.set_meshnet, method, enabled),
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.MeshnetResponse.SerializeToString,
+                        )
+                        for enabled, method in (
+                            (True, "EnableMeshnet"),
+                            (False, "DisableMeshnet"),
+                        )
+                    },
+                ),
             )
         )
         assert self.server.add_insecure_port(f"unix:{self.socket_path}")
@@ -291,6 +327,20 @@ class FakeDaemon:
     async def settings(self, request, context):
         self.calls.append("Settings")
         return pb.SettingsResponse(type=self.settings_code, data=self.settings_data())
+
+    async def get_feature_toggles(self, request, context):
+        self.calls.append("GetFeatureToggles")
+        return pb.FeatureToggles(meshnet_enabled=self.meshnet_feature_enabled)
+
+    async def set_meshnet(self, method, enabled, request, context):
+        self.calls.append(method)
+        self.setting_requests.append((method, request.SerializeToString()))
+        response = self.meshnet_response
+        if response is None:
+            response = pb.MeshnetResponse(empty=pb.Empty())
+        if self.apply_settings and response.WhichOneof("response") == "empty":
+            self.push_setting("meshnet", enabled)
+        return response
 
     def settings_data(self):
         values = dict(self.setting_values)
@@ -377,7 +427,10 @@ class FakeDaemon:
                     "set_real_time_protection_status",
                 } and getattr(response, result) in {0, 1}
             if self.apply_settings and applied:
-                self.push_setting(setting_field, getattr(request, value_field))
+                enabled = getattr(request, value_field)
+                if setting_field == "analytics_consent":
+                    enabled = pb.CONSENT_GRANTED if enabled else pb.CONSENT_DENIED
+                self.push_setting(setting_field, enabled)
             return response
         except asyncio.CancelledError:
             self.cancelled.set()

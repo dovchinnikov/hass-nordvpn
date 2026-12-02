@@ -89,6 +89,52 @@ _SETTING_COMMANDS = {
         pb.Payload,
         None,
     ),
+    NordVPNSetting.ROUTING: (
+        "SetRouting",
+        pb.SetGenericRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+    NordVPNSetting.ARP_IGNORE: (
+        "SetARPIgnore",
+        pb.SetGenericRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+    NordVPNSetting.ECH: ("SetECH", pb.SetGenericRequest, "enabled", pb.Payload, None),
+    NordVPNSetting.ANALYTICS_CONSENT: (
+        "SetAnalytics",
+        pb.SetGenericRequest,
+        "enabled",
+        pb.Payload,
+        None,
+    ),
+}
+
+_SETTING_ERRORS = {
+    NordVPNSetting.ROUTING: {3017: "Turn off Meshnet before turning off Routing"},
+    NordVPNSetting.ARP_IGNORE: {3056: "The daemon could not apply the ARP ignore setting"},
+    NordVPNSetting.ECH: {
+        3074: "Encrypted Client Hello requires NordWhisper as the configured protocol",
+        3075: "NordVPN has disabled Encrypted Client Hello",
+    },
+}
+
+_MESHNET_ERRORS = {
+    "service_error": {
+        pb.MESHNET_NOT_LOGGED_IN: "Sign in to NordVPN before enabling Meshnet",
+        pb.MESHNET_API_FAILURE: "NordVPN's Meshnet API returned an error",
+        pb.MESHNET_CONFIG_FAILURE: "The daemon could not read or save its Meshnet settings",
+    },
+    "meshnet_error": {
+        pb.MESHNET_NOT_REGISTERED: "The daemon could not register this device with Meshnet",
+        pb.MESHNET_LIBRARY_FAILURE: "The daemon could not start the Meshnet tunnel",
+        pb.MESHNET_TUNNEL_CLOSED: "The Meshnet tunnel closed before setup completed",
+        pb.MESHNET_CONFLICT_WITH_PQ: "Turn off Post-quantum VPN before enabling Meshnet",
+        pb.MESHNET_CONFLICT_WITH_PQ_SERVER: "Disconnect the post-quantum VPN tunnel before enabling Meshnet",
+    },
 }
 
 
@@ -151,6 +197,19 @@ class NordVPNClient:
             request_serializer=pb.Empty.SerializeToString,
             response_deserializer=pb.SettingsResponse.FromString,
         )
+        self._get_feature_toggles = self._channel.unary_unary(
+            "/pb.Daemon/GetFeatureToggles",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.FeatureToggles.FromString,
+        )
+        self._meshnet_calls = {
+            enabled: self._channel.unary_unary(
+                f"/meshpb.Meshnet/{method}",
+                request_serializer=pb.Empty.SerializeToString,
+                response_deserializer=pb.MeshnetResponse.FromString,
+            )
+            for enabled, method in ((True, "EnableMeshnet"), (False, "DisableMeshnet"))
+        }
         self._set_protocol = self._channel.unary_unary(
             "/pb.Daemon/SetVPNProtocol",
             request_serializer=pb.SetVPNProtocolRequest.SerializeToString,
@@ -300,6 +359,9 @@ class NordVPNClient:
         """Validate a setting command without assuming or changing local state."""
         if self._closed:
             raise NordVPNConnectionError("Daemon client is closed")
+        if setting == NordVPNSetting.MESHNET:
+            await self._async_set_meshnet(enabled)
+            return
         method, request_type, field, _, status_field = _SETTING_COMMANDS[setting]
         try:
             response = await self._setting_calls[setting](request_type(**{field: enabled}), timeout=_COMMAND_TIMEOUT)
@@ -307,7 +369,11 @@ class NordVPNClient:
             raise NordVPNConnectionError(f"{method} RPC failed ({err.code().name})") from err
         if status_field is None:
             if response.type not in {1000, 2000}:
-                raise NordVPNCommandError(response.type)
+                reason = _SETTING_ERRORS.get(setting, {}).get(response.type)
+                raise NordVPNCommandError(
+                    response.type,
+                    message=f"{reason} (application code {response.type})" if reason else None,
+                )
             return
         result = response.WhichOneof("response")
         if result == status_field and getattr(response, status_field) in {0, 1}:
@@ -316,6 +382,30 @@ class NordVPNClient:
             return
         code = getattr(response, result) if result is not None else None
         raise NordVPNCommandError(code, message=f"{method} returned {result or 'no result'} ({code})")
+
+    async def _async_set_meshnet(self, enabled: bool) -> None:
+        """Use the Meshnet service and honor the feature flag before enabling."""
+        method = "GetFeatureToggles" if enabled else "DisableMeshnet"
+        try:
+            if enabled:
+                features = await self._get_feature_toggles(pb.Empty(), timeout=_COMMAND_TIMEOUT)
+                if not features.meshnet_enabled:
+                    raise NordVPNCommandError(message="NordVPN has disabled Meshnet")
+                method = "EnableMeshnet"
+            response = await self._meshnet_calls[enabled](pb.Empty(), timeout=_COMMAND_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"{method} RPC failed ({err.code().name})") from err
+        result = response.WhichOneof("response")
+        if result == "empty":
+            return
+        code = getattr(response, result) if result is not None else None
+        if result == "meshnet_error" and code == (pb.MESHNET_ALREADY_ENABLED if enabled else pb.MESHNET_ALREADY_DISABLED):
+            return
+        reason = _MESHNET_ERRORS.get(result, {}).get(code)
+        raise NordVPNCommandError(
+            code,
+            message=reason or f"{method} returned {result or 'no result'} ({code})",
+        )
 
     async def async_get_login_status(self) -> bool:
         """Read login status without accessing or exposing authentication tokens."""

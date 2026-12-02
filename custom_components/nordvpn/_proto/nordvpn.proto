@@ -82,13 +82,23 @@ message StatusResponse {
   VPNProtocol vpn_protocol = 22;
 }
 message AutoconnectData { bool enabled = 1; }
+enum ConsentMode {
+  CONSENT_UNDEFINED = 0;
+  CONSENT_GRANTED = 1;
+  CONSENT_DENIED = 2;
+}
 message Settings {
   bool firewall = 2;
   bool kill_switch = 3;
   AutoconnectData auto_connect_data = 4;
+  bool meshnet = 6;
+  bool routing = 7;
+  ConsentMode analytics_consent = 9;
   bool real_time_protection = 11;
   bool lan_discovery = 13;
   bool postquantum_vpn = 17;
+  bool arp_ignore = 19;
+  bool ech = 20;
   VPNProtocol vpn_protocol = 21;
 }
 message SettingsResponse {
@@ -101,6 +111,29 @@ enum SetErrorCode {
   ALREADY_SET = 2;
 }
 message SetGenericRequest { bool enabled = 1; }
+message FeatureToggles { bool meshnet_enabled = 1; }
+
+enum MeshnetServiceError {
+  MESHNET_NOT_LOGGED_IN = 0;
+  MESHNET_API_FAILURE = 1;
+  MESHNET_CONFIG_FAILURE = 2;
+}
+enum MeshnetError {
+  MESHNET_NOT_REGISTERED = 0;
+  MESHNET_LIBRARY_FAILURE = 1;
+  MESHNET_ALREADY_ENABLED = 3;
+  MESHNET_ALREADY_DISABLED = 4;
+  MESHNET_TUNNEL_CLOSED = 7;
+  MESHNET_CONFLICT_WITH_PQ = 8;
+  MESHNET_CONFLICT_WITH_PQ_SERVER = 9;
+}
+message MeshnetResponse {
+  oneof response {
+    Empty empty = 1;
+    MeshnetServiceError service_error = 2;
+    MeshnetError meshnet_error = 3;
+  }
+}
 message SetVPNProtocolRequest { VPNProtocol vpn_protocol = 1; }
 message SetAutoconnectRequest {
   bool enabled = 1;

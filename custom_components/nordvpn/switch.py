@@ -57,6 +57,31 @@ SETTINGS = (
         translation_key="kill_switch",
         icon="mdi:network-off",
     ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.ROUTING,
+        translation_key="routing",
+        icon="mdi:router-network",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.ARP_IGNORE,
+        translation_key="arp_ignore",
+        icon="mdi:lan-disconnect",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.ECH,
+        translation_key="ech",
+        icon="mdi:lock-outline",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.ANALYTICS_CONSENT,
+        translation_key="analytics_consent",
+        icon="mdi:chart-box-outline",
+    ),
+    NordVPNSettingDescription(
+        key=NordVPNSetting.MESHNET,
+        translation_key="meshnet",
+        icon="mdi:lan-connect",
+    ),
 )
 
 
@@ -112,7 +137,7 @@ class NordVPNSettingSwitch(NordVPNEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self.is_on is not None
+        return super().available and (self.entity_description.key == NordVPNSetting.ANALYTICS_CONSENT or self.is_on is not None)
 
     @property
     def is_on(self) -> bool | None:
