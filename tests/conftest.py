@@ -25,6 +25,21 @@ from custom_components.nordvpn._proto import nordvpn_pb2 as pb
 from custom_components.nordvpn._transport import NordVPNClient
 from custom_components.nordvpn.const import CONF_SOCKET_PATH, DOMAIN
 
+_COUNTRY_TAGS = {
+    "de": "Germany",
+    "nl": "Netherlands",
+    "us": "United_States",
+}
+
+_AUTO_CONNECT_GROUPS = {
+    "double_vpn": pb.DOUBLE_VPN,
+    "onion_over_vpn": pb.ONION_OVER_VPN,
+    "dedicated_ip": pb.DEDICATED_IP,
+    "dedicated_server": pb.DEDICATED_SERVER,
+    "obfuscated": pb.NW_OBFUSCATED,
+    "standard_vpn_servers": pb.STANDARD_VPN_SERVERS,
+}
+
 
 @dataclass
 class FakeDaemon:
@@ -76,6 +91,8 @@ class FakeDaemon:
     setting_error: grpc.StatusCode | None = None
     setting_delay: float = 0
     apply_settings: bool = True
+    auto_connect_destination: dict = field(default_factory=dict)
+    auto_connect_push: bool = True
     meshnet_feature_enabled: bool = True
     meshnet_response: pb.MeshnetResponse | None = None
     protocol_requests: list[bytes] = field(default_factory=list)
@@ -363,7 +380,7 @@ class FakeDaemon:
         auto_connect = values.pop("auto_connect")
         return pb.Settings(
             vpn_protocol=self.protocol,
-            auto_connect_data=pb.AutoconnectData(enabled=auto_connect),
+            auto_connect_data=pb.AutoconnectData(enabled=auto_connect, **self.auto_connect_destination),
             **values,
         )
 
@@ -430,7 +447,30 @@ class FakeDaemon:
 
     def push_setting(self, field, enabled):
         self.setting_values[field] = enabled
+        if field == "auto_connect" and not enabled:
+            self.auto_connect_destination.clear()
         self.publish(pb.AppState(settings_change=self.settings_data()))
+
+    def apply_auto_connect(self, request):
+        country, _, city = request.server_tag.partition(" ")
+        country = _COUNTRY_TAGS.get(country.lower(), country)
+        country_code = next(
+            (code.upper() for code, tag in _COUNTRY_TAGS.items() if tag.lower() == country.lower()),
+            "",
+        )
+        self.auto_connect_destination = (
+            {
+                "country": country.replace("_", " "),
+                "country_code": country_code,
+                "city": city.replace("_", " "),
+                "server_group": _AUTO_CONNECT_GROUPS.get(request.server_group, pb.UNDEFINED_GROUP),
+            }
+            if request.enabled
+            else {}
+        )
+        self.setting_values["auto_connect"] = request.enabled
+        if self.auto_connect_push:
+            self.push_settings(self.protocol)
 
     async def set_setting(self, method, value_field, setting_field, response_type, request, context):
         self.calls.append(method)
@@ -461,7 +501,10 @@ class FakeDaemon:
                 enabled = getattr(request, value_field)
                 if setting_field == "analytics_consent":
                     enabled = pb.CONSENT_GRANTED if enabled else pb.CONSENT_DENIED
-                self.push_setting(setting_field, enabled)
+                if setting_field == "auto_connect":
+                    self.apply_auto_connect(request)
+                else:
+                    self.push_setting(setting_field, enabled)
             return response
         except asyncio.CancelledError:
             self.cancelled.set()

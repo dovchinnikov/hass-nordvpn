@@ -67,7 +67,7 @@ async def test_setting_commands_use_correct_wire_and_pushed_state(
         await switch.async_turn_off()
     await wait_until(lambda: switch.is_on is enabled)
     assert daemon.setting_requests == [(method, wire if enabled else b"")]
-    assert daemon.calls.count("Settings") == 1
+    assert daemon.calls.count("Settings") == (2 if setting == NordVPNSetting.AUTO_CONNECT and enabled else 1)
     assert "Connect" not in daemon.calls and "Disconnect" not in daemon.calls
     await coordinator.async_shutdown()
 
@@ -84,7 +84,7 @@ async def test_setting_commands_do_not_guess_state(hass, entry, client, daemon, 
     assert getattr(coordinator.data.settings, setting) is False
     daemon.push_setting(field, True)
     await wait_until(lambda: getattr(coordinator.data.settings, setting) is True)
-    assert daemon.calls.count("Settings") == 1
+    assert daemon.calls.count("Settings") == (2 if setting == NordVPNSetting.AUTO_CONNECT else 1)
     await coordinator.async_shutdown()
 
 

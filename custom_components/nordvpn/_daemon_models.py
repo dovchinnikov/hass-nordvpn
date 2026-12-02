@@ -2,6 +2,7 @@
 
 """Data and protobuf conversions shared by the NordVPN daemon integration."""
 
+import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -178,14 +179,23 @@ class NordVPNSettings:
     ech: bool | None = None
     analytics_consent: bool | None = None
     meshnet: bool | None = None
+    auto_connect_country: str | None = None
+    auto_connect_city: str | None = None
+    auto_connect_country_code: str | None = None
+    auto_connect_group: int = pb.UNDEFINED_GROUP
+
+    @property
+    def auto_connect_group_tag(self) -> NordVPNServerGroup | None:
+        return CATALOG_GROUPS.get(self.auto_connect_group)
 
     @classmethod
     def from_proto(cls, settings: pb.Settings) -> Self:
+        auto_connect = settings.auto_connect_data
         return cls(
             protocol=_PROTOCOLS.get(settings.vpn_protocol, (None, None, None))[0],
             post_quantum=settings.postquantum_vpn,
             real_time_protection=settings.real_time_protection,
-            auto_connect=settings.auto_connect_data.enabled if settings.HasField("auto_connect_data") else None,
+            auto_connect=auto_connect.enabled if settings.HasField("auto_connect_data") else None,
             lan_discovery=settings.lan_discovery,
             firewall=settings.firewall,
             kill_switch=settings.kill_switch,
@@ -194,6 +204,10 @@ class NordVPNSettings:
             ech=settings.ech if settings.vpn_protocol == pb.VPN_PROTOCOL_NORDWHISPER else None,
             analytics_consent=_ANALYTICS_CONSENT.get(settings.analytics_consent),
             meshnet=settings.meshnet,
+            auto_connect_country=auto_connect.country or None,
+            auto_connect_city=auto_connect.city or None,
+            auto_connect_country_code=auto_connect.country_code or None,
+            auto_connect_group=auto_connect.server_group,
         )
 
 
@@ -205,11 +219,17 @@ class NordVPNLocation:
     tag: str
 
     def matches(self, value: str | None) -> bool:
-        return value is not None and self.name.casefold() == _location_name(value)
+        return value is not None and _location_name(self.tag) == _location_name(value)
+
+
+def daemon_location_tag(value: str) -> str:
+    """Normalize a location as NordVPN does when selecting a server."""
+    return "_".join(re.sub(r"[^0-9a-zA-Z _-]+", "", value).lower().split()).rstrip("_")
 
 
 def _location_name(value: str) -> str:
-    return " ".join(value.replace("_", " ").split()).casefold()
+    """Compare raw location names, display names and daemon tags."""
+    return " ".join(daemon_location_tag(value).replace("_", " ").split())
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 
+from google.protobuf.message import Message
 from grpc import aio
 
 from ._daemon_models import (
@@ -117,12 +118,38 @@ _SETTING_COMMANDS = {
 }
 
 _SETTING_ERRORS = {
-    NordVPNSetting.ROUTING: {3017: "Turn off Meshnet before turning off Routing"},
-    NordVPNSetting.ARP_IGNORE: {3056: "The daemon could not apply the ARP ignore setting"},
+    NordVPNSetting.AUTO_CONNECT: {
+        3004: "Unable to save the auto-connect destination",
+        3036: "The auto-connect server group is unavailable",
+        3041: "An active Dedicated IP subscription is required",
+        3042: "The account's Dedicated IP server is unavailable",
+        3043: "The account has no assigned Dedicated IP servers",
+        3063: "The account has no available Dedicated Servers",
+        3066: "An active Dedicated Server subscription is required",
+        3067: "The account's Dedicated Server is not ready",
+        3068: "Dedicated Server auto-connect requires NordLynx",
+        3071: "Dedicated Server auto-connect requires Post-quantum VPN to be off",
+        3072: "The account's Dedicated Server setup is incomplete",
+        3079: "Named servers can only be used for manual connections",
+    },
+    NordVPNSetting.ROUTING: {
+        3017: "Turn off Meshnet before turning off Routing",
+    },
+    NordVPNSetting.ARP_IGNORE: {
+        3056: "The daemon could not apply the ARP ignore setting",
+    },
     NordVPNSetting.ECH: {
         3074: "Encrypted Client Hello requires NordWhisper as the configured protocol",
         3075: "NordVPN has disabled Encrypted Client Hello",
     },
+}
+
+_AUTO_CONNECT_RPC_ERRORS = {
+    (
+        "The specified server is not available at the moment or does not support your connection settings."
+    ): "The auto-connect destination is unavailable for the current VPN settings",
+    "The specified server does not exist.": "The auto-connect location is unavailable",
+    "The specified group does not exist.": "The auto-connect server group is unavailable",
 }
 
 _MESHNET_ERRORS = {
@@ -413,10 +440,27 @@ class NordVPNClient:
         if setting == NordVPNSetting.MESHNET:
             await self._async_set_meshnet(enabled)
             return
-        method, request_type, field, _, status_field = _SETTING_COMMANDS[setting]
+        _, request_type, field, _, _ = _SETTING_COMMANDS[setting]
+        await self._async_send_setting(setting, request_type(**{field: enabled}))
+
+    async def async_set_auto_connect(self, *, server_tag: str, server_group: str) -> None:
+        """Replace the enabled daemon's auto-connect destination."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        await self._async_send_setting(
+            NordVPNSetting.AUTO_CONNECT,
+            pb.SetAutoconnectRequest(enabled=True, server_tag=server_tag, server_group=server_group),
+        )
+
+    async def _async_send_setting(self, setting: NordVPNSetting, request: Message) -> None:
+        method, _, _, _, status_field = _SETTING_COMMANDS[setting]
         try:
-            response = await self._setting_calls[setting](request_type(**{field: enabled}), timeout=_COMMAND_TIMEOUT)
+            response = await self._setting_calls[setting](request, timeout=_COMMAND_TIMEOUT)
         except aio.AioRpcError as err:
+            if setting == NordVPNSetting.AUTO_CONNECT and err.code().name == "UNKNOWN":
+                reason = _AUTO_CONNECT_RPC_ERRORS.get(err.details())
+                if reason is not None:
+                    raise NordVPNCommandError(message=reason) from err
             raise NordVPNConnectionError(f"{method} RPC failed ({err.code().name})") from err
         if status_field is None:
             if response.type not in {1000, 2000}:

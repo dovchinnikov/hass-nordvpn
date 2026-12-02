@@ -2,7 +2,7 @@
 
 """Select VPN protocol, destination and the next pause timeout."""
 
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
@@ -10,7 +10,12 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NordVPNConfigEntry
-from ._daemon_models import VPN_PROTOCOL_OPTIONS, NordVPNServerGroup
+from ._daemon_models import (
+    VPN_PROTOCOL_OPTIONS,
+    NordVPNLocation,
+    NordVPNServerGroup,
+    daemon_location_tag,
+)
 from .const import AUTOMATIC_LOCATION, AUTOMATIC_SERVER_GROUP, PAUSE_TIMEOUT_OPTIONS
 from .coordinator import NordVPNCoordinator
 from .entity import NordVPNEntity
@@ -30,6 +35,9 @@ async def async_setup_entry(
             NordVPNLocationSelect(entry.runtime_data, city=True),
             NordVPNServerSelect(entry.runtime_data, specialty=False),
             NordVPNServerSelect(entry.runtime_data, specialty=True),
+            NordVPNAutoConnectSelect(entry.runtime_data, "country", icon="mdi:earth"),
+            NordVPNAutoConnectSelect(entry.runtime_data, "city", icon="mdi:city"),
+            NordVPNAutoConnectSelect(entry.runtime_data, "group", icon="mdi:server-security"),
             NordVPNPauseTimeoutSelect(entry.runtime_data),
         ]
     )
@@ -168,3 +176,70 @@ class NordVPNServerSelect(NordVPNEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_select_server(option, specialty=self._specialty)
+
+
+class NordVPNAutoConnectSelect(NordVPNEntity, SelectEntity):
+    """Edit the daemon's startup destination from the Configuration section."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self,
+        coordinator: NordVPNCoordinator,
+        destination: Literal["country", "city", "group"],
+        *,
+        icon: str,
+    ) -> None:
+        key = f"auto_connect_{destination}"
+        super().__init__(coordinator, key)
+        self._destination = destination
+        self._attr_translation_key = key
+        self._attr_icon = icon
+
+    @property
+    def _locations(self) -> tuple[NordVPNLocation, ...] | None:
+        data = self.coordinator.data
+        catalog = data.location_catalog
+        if catalog is None:
+            return None
+        if self._destination == "country":
+            return catalog.countries
+        if data.settings.auto_connect_country is None:
+            return ()
+        country = catalog.auto_connect_country(data.settings)
+        return catalog.city_lists.get(country.tag) if country is not None else None
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        if not super().available or data.settings.auto_connect is not True:
+            return False
+        if self._destination == "group":
+            return data.server_catalog is not None or bool(data.settings.auto_connect_group)
+        return self._locations is not None
+
+    @property
+    def options(self) -> list[str]:
+        data = self.coordinator.data
+        if self._destination == "group":
+            available = data.auto_connect_groups
+            current = data.settings.auto_connect_group_tag
+            return [
+                AUTOMATIC_SERVER_GROUP,
+                *(group.value for group in NordVPNServerGroup if group in available or group == current),
+            ]
+        return [AUTOMATIC_LOCATION, *(item.name for item in self._locations or ())]
+
+    @property
+    def current_option(self) -> str | None:
+        settings = self.coordinator.data.settings
+        if self._destination == "group":
+            return settings.auto_connect_group_tag if settings.auto_connect_group else AUTOMATIC_SERVER_GROUP
+        value = settings.auto_connect_city if self._destination == "city" else settings.auto_connect_country
+        if value is None:
+            return AUTOMATIC_LOCATION
+        tag = daemon_location_tag(value)
+        return next((item.name for item in self._locations or () if item.matches(tag)), None)
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_select_auto_connect(option, destination=self._destination)

@@ -222,7 +222,9 @@ async def test_empty_country_list_is_unavailable_but_empty_cities_valid(client, 
 
 
 @pytest.mark.parametrize("method", ["countries", "cities"])
-async def test_catalog_failure_isolated_from_connection(hass, selection_entry, client, daemon, wait_until, method):
+async def test_catalog_failure_isolated_from_connection(hass, selection_entry, client, daemon, wait_until, method, monkeypatch):
+    delays = (0.01, 0.02)
+    monkeypatch.setattr(coordinator_module, "_CATALOG_RETRY_DELAYS", delays)
     active(daemon)
     setattr(daemon, method + "_error", grpc.StatusCode.UNAVAILABLE)
     selected(hass, selection_entry, "Netherlands", "Amsterdam")
@@ -233,6 +235,7 @@ async def test_catalog_failure_isolated_from_connection(hass, selection_entry, c
     assert NordVPNConnectionSwitch(coordinator).is_on
     assert not NordVPNLocationSelect(coordinator, city=True).available
     assert NordVPNLocationSelect(coordinator, city=False).available is (method == "cities")
+    assert daemon.calls.count(method.title()) == 1 + len(delays)
     await coordinator.async_shutdown()
 
 

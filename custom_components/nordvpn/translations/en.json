@@ -285,6 +285,24 @@
       "city": {
         "name": "City"
       },
+      "auto_connect_country": {
+        "name": "Auto-connect country"
+      },
+      "auto_connect_city": {
+        "name": "Auto-connect city"
+      },
+      "auto_connect_group": {
+        "name": "Auto-connect group",
+        "state": {
+          "automatic": "Automatic",
+          "double_vpn": "Double VPN",
+          "onion_over_vpn": "Onion over VPN",
+          "dedicated_ip": "Dedicated IP",
+          "dedicated_server": "Dedicated Server",
+          "obfuscated": "Obfuscated",
+          "standard_vpn_servers": "Standard VPN servers"
+        }
+      },
       "server": {
         "name": "Server"
       },

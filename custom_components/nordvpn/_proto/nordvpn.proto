@@ -41,7 +41,7 @@ enum ConnectionSource {
   MANUAL = 1;
   AUTO = 2;
 }
-// Subset of config.ServerGroup used for requested connection parameters.
+// Subset of config.ServerGroup used for connection and auto-connect targets.
 enum ConnectionServerGroup {
   UNDEFINED_GROUP = 0;
   DOUBLE_VPN = 1;
@@ -107,7 +107,13 @@ message StatusResponse {
   bool ech = 21;
   VPNProtocol vpn_protocol = 22;
 }
-message AutoconnectData { bool enabled = 1; }
+message AutoconnectData {
+  bool enabled = 1;
+  string country = 2;
+  string city = 3;
+  ConnectionServerGroup server_group = 4;
+  string country_code = 5;
+}
 enum ConsentMode {
   CONSENT_UNDEFINED = 0;
   CONSENT_GRANTED = 1;

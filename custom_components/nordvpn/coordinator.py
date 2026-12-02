@@ -4,9 +4,10 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing, suppress
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -29,6 +30,7 @@ from ._daemon_models import (
     NordVPNUpdate,
     NordVPNVersion,
     NordVPNVersionEvent,
+    daemon_location_tag,
 )
 from ._transport import NordVPNClient, NordVPNCommandError, NordVPNError
 from .const import (
@@ -52,6 +54,8 @@ _RECONNECT_MAX_DELAY = 30.0
 
 _LOGGER = logging.getLogger(__name__)
 
+_CATALOG_RETRY_DELAYS = (0.25, 1.0, 3.0, 6.0)
+
 _LOCATION_SERVER_GROUPS = frozenset(
     {
         NordVPNServerGroup.DOUBLE_VPN,
@@ -59,6 +63,13 @@ _LOCATION_SERVER_GROUPS = frozenset(
         NordVPNServerGroup.OBFUSCATED,
     }
 )
+
+
+async def _async_wait_for_catalog_retry(requested: asyncio.Event, delay: float) -> None:
+    """Wait for backoff to elapse or the current request to be superseded."""
+    with suppress(TimeoutError):
+        async with asyncio.timeout(delay):
+            await requested.wait()
 
 
 @dataclass(frozen=True)
@@ -83,6 +94,26 @@ class NordVPNData:
         if self.servers is not None and self.servers.protocol == self.settings.protocol:
             return self.servers
         return None
+
+    @property
+    def location_catalog(self) -> NordVPNLocations | None:
+        if self.locations is not None and self.locations.protocol == self.settings.protocol:
+            return self.locations
+        return None
+
+    @property
+    def auto_connect_groups(self) -> frozenset[NordVPNServerGroup]:
+        catalog = self.server_catalog
+        if catalog is None:
+            return frozenset()
+        country = self.settings.auto_connect_country_code or self.settings.auto_connect_country
+        city = self.settings.auto_connect_city
+        groups = self.available_server_groups(country, city)
+        if NordVPNServerGroup.STANDARD in catalog.advertised_groups or any(
+            NordVPNServerGroup.STANDARD in server.groups and server.matches_location(country, city) for server in catalog.entries or ()
+        ):
+            return groups | {NordVPNServerGroup.STANDARD}
+        return groups
 
     @property
     def dedicated_ip_servers(self) -> tuple[NordVPNServer, ...]:
@@ -159,11 +190,11 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         self._account_revision = 0
         self._version_revision = 0
         self._locations_task: asyncio.Task[None] | None = None
-        self._locations_refresh_pending = False
+        self._locations_refresh_requested = asyncio.Event()
         self._locations_force_refresh = False
         self._locations_revision = 0
         self._servers_task: asyncio.Task[None] | None = None
-        self._servers_refresh_pending = False
+        self._servers_refresh_requested = asyncio.Event()
         self._servers_revision = 0
 
     @property
@@ -314,7 +345,7 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
 
     def _queue_locations_refresh(self, *, countries: bool = False) -> None:
         self._locations_revision += 1
-        self._locations_refresh_pending = True
+        self._locations_refresh_requested.set()
         self._locations_force_refresh |= countries
         if self._locations_task is None or self._locations_task.done():
             self._locations_task = self._entry.async_create_background_task(
@@ -325,56 +356,78 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
             )
 
     async def _async_refresh_locations(self) -> None:
-        while self._locations_refresh_pending:
-            self._locations_refresh_pending = False
+        while self._locations_refresh_requested.is_set():
+            self._locations_refresh_requested.clear()
             force = self._locations_force_refresh
             self._locations_force_refresh = False
             revision = self._locations_revision
             protocol = self.data.settings.protocol
-            previous = self.data.locations
-            if not self.subscription_available or protocol is None:
+            if not self.subscription_available:
+                continue
+            if protocol is None:
                 self.async_set_updated_data(replace(self.data, locations=None))
                 continue
-            try:
-                countries = (
-                    await self.client.async_get_countries()
-                    if force or previous is None or previous.protocol != protocol
-                    else previous.countries
-                )
-            except NordVPNError as err:
-                _LOGGER.debug("Unable to read NordVPN countries: %s", err)
-                if self.subscription_available and revision == self._locations_revision:
-                    self.async_set_updated_data(replace(self.data, locations=None))
-                continue
-            if not self.subscription_available or revision != self._locations_revision:
-                continue
-            catalog = NordVPNLocations(protocol, countries)
-            country = catalog.country(self.data.selected_country)
-            if country is not None:
-                catalog = replace(catalog, city_country=country.tag, cities=None)
-                if (
-                    not force
-                    and previous is not None
-                    and previous.protocol == protocol
-                    and previous.city_country == country.tag
-                    and previous.cities is not None
-                ):
-                    catalog = replace(catalog, cities=previous.cities)
-                else:
-                    # Publish the countries before waiting on a possibly slow city read.
-                    self.async_set_updated_data(replace(self.data, locations=catalog))
-                    try:
-                        cities = await self.client.async_get_cities(country.tag)
-                    except NordVPNError as err:
-                        _LOGGER.debug("Unable to read NordVPN cities: %s", err)
-                        continue
-                    catalog = replace(catalog, cities=cities)
-            if self.subscription_available and revision == self._locations_revision:
-                self.async_set_updated_data(replace(self.data, locations=catalog))
+            for delay in (0, *_CATALOG_RETRY_DELAYS):
+                if delay:
+                    await _async_wait_for_catalog_retry(self._locations_refresh_requested, delay)
+                if not self._location_request_is_current(revision):
+                    break
+                if await self._async_read_locations(protocol, revision, force=force):
+                    break
+                force = False
+
+    def _location_request_is_current(self, revision: int) -> bool:
+        return self.subscription_available and revision == self._locations_revision
+
+    async def _async_read_locations(self, protocol: str, revision: int, *, force: bool) -> bool:
+        previous = self.data.locations
+        try:
+            countries = (
+                await self.client.async_get_countries()
+                if force or previous is None or previous.protocol != protocol
+                else previous.countries
+            )
+        except NordVPNError as err:
+            _LOGGER.debug("Unable to read NordVPN countries: %s", err)
+            if self._location_request_is_current(revision) and previous is not None:
+                self.async_set_updated_data(replace(self.data, locations=None))
+            return False
+        if not self._location_request_is_current(revision):
+            return False
+        catalog = NordVPNLocations(protocol, countries)
+        settings = self.data.settings
+        manual_country = catalog.country(self.data.selected_country)
+        auto_country = catalog.auto_connect_country(settings) if settings.auto_connect else None
+        country_tags = {item.tag for item in (manual_country, auto_country) if item}
+        city_lists = {}
+        if not force and previous is not None and previous.protocol == protocol:
+            city_lists = {tag: cities for tag, cities in previous.city_lists.items() if tag in country_tags}
+        catalog = replace(
+            catalog,
+            city_country=manual_country.tag if manual_country else None,
+            city_lists=city_lists,
+        )
+        if catalog != previous:
+            self.async_set_updated_data(replace(self.data, locations=catalog))
+        return all(await asyncio.gather(*(self._async_refresh_cities(tag, revision) for tag in country_tags.difference(city_lists))))
+
+    async def _async_refresh_cities(self, country: str, revision: int) -> bool:
+        if not self._location_request_is_current(revision):
+            return False
+        try:
+            cities = await self.client.async_get_cities(country)
+        except NordVPNError as err:
+            _LOGGER.debug("Unable to read NordVPN cities for %s: %s", country, err)
+            return False
+        catalog = self.data.locations
+        if catalog is not None and self._location_request_is_current(revision):
+            catalog = replace(catalog, city_lists={**catalog.city_lists, country: cities})
+            self.async_set_updated_data(replace(self.data, locations=catalog))
+        return True
 
     def _queue_servers_refresh(self) -> None:
         self._servers_revision += 1
-        self._servers_refresh_pending = True
+        self._servers_refresh_requested.set()
         if self._servers_task is None or self._servers_task.done():
             self._servers_task = self._entry.async_create_background_task(
                 self.hass,
@@ -384,28 +437,65 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
             )
 
     async def _async_refresh_servers(self) -> None:
-        while self._servers_refresh_pending:
-            self._servers_refresh_pending = False
+        while self._servers_refresh_requested.is_set():
+            self._servers_refresh_requested.clear()
             revision = self._servers_revision
             protocol = self.data.settings.protocol
             if not self.subscription_available or protocol is None:
                 continue
-            entries, groups = await asyncio.gather(
-                self.client.async_get_servers(),
-                self.client.async_get_groups(),
-                return_exceptions=True,
-            )
-            if isinstance(entries, NordVPNError):
-                _LOGGER.debug("Unable to read NordVPN servers: %s", entries)
-                entries = None
-            if isinstance(groups, NordVPNError):
-                _LOGGER.debug("Unable to read NordVPN groups: %s", groups)
-                groups = frozenset()
-            for result in (entries, groups):
-                if isinstance(result, BaseException):
-                    raise result
-            if self.subscription_available and revision == self._servers_revision:
-                self.async_set_updated_data(replace(self.data, servers=NordVPNServers(protocol, entries, groups)))
+            await self._async_read_servers(protocol, revision)
+
+    def _server_request_is_current(self, revision: int) -> bool:
+        return self.subscription_available and revision == self._servers_revision
+
+    async def _async_read_server_catalog_part[T](self, name: str, read: Callable[[], Awaitable[T]]) -> T | None:
+        try:
+            return await read()
+        except NordVPNError as err:
+            _LOGGER.debug("Unable to read NordVPN %s: %s", name, err)
+            return None
+
+    async def _async_read_servers(self, protocol: str, revision: int) -> None:
+        entries, groups = await asyncio.gather(
+            self._async_read_server_catalog_part("servers", self.client.async_get_servers),
+            self._async_read_server_catalog_part("groups", self.client.async_get_groups),
+            return_exceptions=True,
+        )
+        if isinstance(entries, BaseException):
+            raise entries
+        if isinstance(groups, BaseException):
+            raise groups
+        retry_groups = groups is None
+        for delay in (*_CATALOG_RETRY_DELAYS, None):
+            if not self._server_request_is_current(revision):
+                return
+            self._publish_server_catalog(protocol, entries, groups)
+            if delay is None or (entries is not None and not retry_groups):
+                return
+            await _async_wait_for_catalog_retry(self._servers_refresh_requested, delay)
+            if not self._server_request_is_current(revision):
+                return
+            if entries is None:
+                entries = await self._async_read_server_catalog_part("servers", self.client.async_get_servers)
+                # Groups can return successfully before the server list is loaded.
+                if entries is not None and self._server_request_is_current(revision):
+                    self._publish_server_catalog(protocol, entries, groups)
+                    retry_groups = True
+            if retry_groups and self._server_request_is_current(revision):
+                result = await self._async_read_server_catalog_part("groups", self.client.async_get_groups)
+                if result is not None:
+                    groups = result
+                    retry_groups = False
+
+    def _publish_server_catalog(
+        self,
+        protocol: str,
+        entries: tuple[NordVPNServer, ...] | None,
+        groups: frozenset[NordVPNServerGroup] | None,
+    ) -> None:
+        catalog = NordVPNServers(protocol, entries, groups or frozenset())
+        if catalog != self.data.servers:
+            self.async_set_updated_data(replace(self.data, servers=catalog))
 
     def _async_update_monitoring(self, status: NordVPNStatus, *, snapshot: bool) -> None:
         # Subsequent connection events omit uptime. Clear the old session's
@@ -518,7 +608,8 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                         if self._async_handle_diagnostic_event(update):
                             continue
                         snapshot = refresh_settings
-                        previous_protocol = self.data.settings.protocol
+                        previous_settings = self.data.settings
+                        previous_protocol = previous_settings.protocol
                         if isinstance(update, NordVPNStatus):
                             self.connection_revision += 1
                             settings = self.data.settings
@@ -547,6 +638,11 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                         if snapshot or data.settings.protocol != previous_protocol:
                             self._queue_locations_refresh(countries=True)
                             self._queue_servers_refresh()
+                        elif (
+                            data.settings.auto_connect_country != previous_settings.auto_connect_country
+                            or data.settings.auto_connect != previous_settings.auto_connect
+                        ):
+                            self._queue_locations_refresh()
                         delay = _RECONNECT_INITIAL_DELAY
                         if isinstance(update, NordVPNStatus):
                             self._async_update_monitoring(update, snapshot=snapshot)
@@ -562,10 +658,10 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                 self._account_refresh_pending = False
                 self._version_refresh_pending = False
                 self._locations_revision += 1
-                self._locations_refresh_pending = False
+                self._locations_refresh_requested.set()
                 self._locations_force_refresh = False
                 self._servers_revision += 1
-                self._servers_refresh_pending = False
+                self._servers_refresh_requested.set()
                 error = UpdateFailed(str(err))
                 self.async_set_update_error(error)
                 self.monitoring.async_set_update_error(error)
@@ -625,6 +721,9 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         """Serialize settings with connection commands; leave state to push updates."""
         async with self._command_lock:
             try:
+                # The daemon would reset the destination on a redundant turn-on.
+                if setting == NordVPNSetting.AUTO_CONNECT and enabled and (await self.client.async_get_settings()).auto_connect:
+                    return
                 await self.client.async_set_setting(setting, enabled)
             except NordVPNError as err:
                 raise HomeAssistantError(
@@ -632,6 +731,70 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
                     translation_key="command_failed",
                     translation_placeholders={"error": str(err)},
                 ) from err
+
+    async def async_select_auto_connect(self, option: str, *, destination: Literal["country", "city", "group"]) -> None:
+        """Edit one part of the enabled daemon's startup destination."""
+        async with self._command_lock:
+            try:
+                if not self.subscription_available:
+                    raise NordVPNCommandError(message="Auto-connect settings are unavailable")
+                # SetAutoConnect replaces the whole target. A preceding command can
+                # commit before its settings event arrives, so merge against a fresh read.
+                settings = await self.client.async_get_settings()
+                if settings.auto_connect is not True:
+                    raise NordVPNCommandError(message="Turn on Auto-connect to edit its destination")
+                data = replace(self.data, settings=settings)
+                country_tag = daemon_location_tag(settings.auto_connect_country_code or settings.auto_connect_country or "")
+                city_tag = daemon_location_tag(settings.auto_connect_city or "")
+                group = settings.auto_connect_group_tag or ""
+                if destination == "group":
+                    if option == group:
+                        return
+                    if option != AUTOMATIC_SERVER_GROUP and option not in data.auto_connect_groups:
+                        raise NordVPNCommandError(message="Choose an available auto-connect server group")
+                    group = "" if option == AUTOMATIC_SERVER_GROUP else option
+                elif settings.auto_connect_group and not group:
+                    raise NordVPNCommandError(message="Choose a supported auto-connect server group first")
+                elif destination == "country":
+                    catalog = data.location_catalog
+                    if catalog is None:
+                        raise NordVPNCommandError(message="Destination catalog is unavailable")
+                    country = catalog.country(option)
+                    if country is None and option != AUTOMATIC_LOCATION:
+                        raise NordVPNCommandError(message="Country is unavailable for Auto-connect")
+                    country_tag = country.tag if country is not None else ""
+                    city_tag = ""
+                else:
+                    city_tag = await self._async_auto_connect_city_tag(data, option)
+                if not self.subscription_available:
+                    raise NordVPNCommandError(message="Auto-connect settings are unavailable")
+                await self.client.async_set_auto_connect(
+                    server_tag=" ".join(filter(None, (country_tag, city_tag))),
+                    server_group=group,
+                )
+            except NordVPNError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+
+    async def _async_auto_connect_city_tag(self, data: NordVPNData, option: str) -> str:
+        if option == AUTOMATIC_LOCATION:
+            return ""
+        catalog = data.location_catalog
+        if catalog is None:
+            raise NordVPNCommandError(message="Destination catalog is unavailable")
+        country = catalog.auto_connect_country(data.settings)
+        if country is None:
+            raise NordVPNCommandError(message="Choose an Auto-connect country before choosing a city")
+        cities = catalog.city_lists.get(country.tag)
+        if cities is None:
+            cities = await self.client.async_get_cities(country.tag)
+        city = next((item for item in cities if item.name == option), None)
+        if city is None:
+            raise NordVPNCommandError(message="City is unavailable in the Auto-connect country")
+        return city.tag
 
     async def async_set_protocol(self, protocol: str) -> None:
         """Serialize protocol changes with connection and setting commands."""
@@ -752,9 +915,9 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
             self._monitoring_task = None
         self._account_refresh_pending = False
         self._version_refresh_pending = False
-        self._locations_refresh_pending = False
+        self._locations_refresh_requested.clear()
         self._locations_force_refresh = False
-        self._servers_refresh_pending = False
+        self._servers_refresh_requested.clear()
         for task in (
             self._account_task,
             self._version_task,
