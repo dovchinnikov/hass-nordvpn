@@ -133,6 +133,22 @@ class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
                 return location.name
         return None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        data = self.coordinator.data
+        location = data.recommended_location
+        if self._city or not self.available or not data.manual_target_is_automatic or location is None:
+            return None
+        return {
+            key: value
+            for key, value in (
+                ("recommended_country", location.country),
+                ("recommended_country_code", location.country_code),
+                ("recommended_city", location.city),
+            )
+            if value is not None
+        }
+
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_select_location(option, city=self._city)
 

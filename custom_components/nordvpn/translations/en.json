@@ -280,7 +280,12 @@
         "name": "Protocol"
       },
       "country": {
-        "name": "Country"
+        "name": "Country",
+        "state_attributes": {
+          "recommended_country": { "name": "Recommended country" },
+          "recommended_country_code": { "name": "Recommended country code" },
+          "recommended_city": { "name": "Recommended city" }
+        }
       },
       "city": {
         "name": "City"
@@ -322,6 +327,72 @@
   "exceptions": {
     "command_failed": {
       "message": "NordVPN command failed: {error}"
+    },
+    "lookup_failed": {
+      "message": "NordVPN discovery failed: {error}"
+    },
+    "catalog_unavailable": {
+      "message": "The NordVPN server catalog is unavailable."
+    }
+  },
+  "services": {
+    "get_recommended_location": {
+      "name": "Get recommended location",
+      "description": "Read the daemon's global Automatic destination for the configured protocol.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NordVPN integration",
+          "description": "Choose the NordVPN daemon to query."
+        }
+      }
+    },
+    "get_recent_destinations": {
+      "name": "Get recent destinations",
+      "description": "Read recent VPN destinations from the daemon in most recent first order.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NordVPN integration",
+          "description": "Choose the NordVPN daemon to query."
+        },
+        "limit": {
+          "name": "Maximum destinations",
+          "description": "Choose how many recent destinations to return."
+        }
+      }
+    },
+    "get_servers": {
+      "name": "Get servers",
+      "description": "List servers and available specialty groups from the current destination catalog.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NordVPN integration",
+          "description": "Choose the NordVPN daemon to query."
+        },
+        "country": {
+          "name": "Country",
+          "description": "Filter by country name or two-letter country code."
+        },
+        "city": {
+          "name": "City",
+          "description": "Filter by city name."
+        },
+        "group": {
+          "name": "Server group",
+          "description": "Filter named servers by group."
+        }
+      }
+    }
+  },
+  "selector": {
+    "discovery_group": {
+      "options": {
+        "double_vpn": "Double VPN",
+        "onion_over_vpn": "Onion over VPN",
+        "dedicated_ip": "Dedicated IP",
+        "dedicated_server": "Dedicated Server",
+        "obfuscated": "Obfuscated",
+        "standard_vpn_servers": "Standard VPN servers"
+      }
     }
   },
   "options": {

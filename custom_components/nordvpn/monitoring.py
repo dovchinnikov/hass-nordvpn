@@ -38,7 +38,6 @@ class NordVPNMonitoringCoordinator(DataUpdateCoordinator[NordVPNMeasurements]):
 
     def __init__(self, connection: "NordVPNCoordinator") -> None:
         assert connection.config_entry is not None
-        assert connection.config_entry is not None
         super().__init__(
             connection.hass,
             _LOGGER,

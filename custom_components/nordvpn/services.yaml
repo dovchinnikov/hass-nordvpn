@@ -1,0 +1,49 @@
+get_recommended_location:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: nordvpn
+
+get_recent_destinations:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: nordvpn
+    limit:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 10
+          mode: box
+
+get_servers:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: nordvpn
+    country:
+      example: Netherlands
+      selector:
+        text:
+    city:
+      example: Amsterdam
+      selector:
+        text:
+    group:
+      selector:
+        select:
+          translation_key: discovery_group
+          options:
+            - double_vpn
+            - onion_over_vpn
+            - dedicated_ip
+            - dedicated_server
+            - obfuscated
+            - standard_vpn_servers

@@ -40,12 +40,10 @@ _STATES = {
     pb.PAUSED: ConnectionState.PAUSED,
 }
 
-
 _CONNECTION_ORIGINS = {
     pb.MANUAL: "manual",
     pb.AUTO: "automatic",
 }
-
 
 _SERVER_GROUPS = {
     pb.DOUBLE_VPN: "double_vpn",
@@ -57,7 +55,6 @@ _SERVER_GROUPS = {
     pb.NW_OBFUSCATED: "nordwhisper_obfuscated",
 }
 
-
 CATALOG_GROUPS = {
     pb.DOUBLE_VPN: NordVPNServerGroup.DOUBLE_VPN,
     pb.ONION_OVER_VPN: NordVPNServerGroup.ONION_OVER_VPN,
@@ -66,7 +63,6 @@ CATALOG_GROUPS = {
     pb.NW_OBFUSCATED: NordVPNServerGroup.OBFUSCATED,
     pb.STANDARD_VPN_SERVERS: NordVPNServerGroup.STANDARD,
 }
-
 
 # The daemon unified technology and transport in VPNProtocol in version 6.1.
 # Only OpenVPN exposes a selectable UDP/TCP transport; NordLynx uses UDP.
@@ -77,12 +73,9 @@ _PROTOCOLS = {
     pb.VPN_PROTOCOL_NORDWHISPER: ("NordWhisper", "NordWhisper", None),
 }
 
-
 VPN_PROTOCOL_IDS = {details[0]: value for value, details in _PROTOCOLS.items()}
 
-
 VPN_PROTOCOL_OPTIONS = tuple(VPN_PROTOCOL_IDS)
-
 
 _ANALYTICS_CONSENT = {
     pb.CONSENT_GRANTED: True,
@@ -254,6 +247,69 @@ class NordVPNServer:
         )
 
 
+@dataclass(frozen=True)
+class NordVPNRecommendedLocation:
+    """The location returned by the daemon's global recommendation."""
+
+    country: str | None
+    country_code: str | None
+    city: str | None
+
+
+@dataclass(frozen=True)
+class NordVPNRecentDestination:
+    """A reconnectable destination reported by the daemon's recent list."""
+
+    type: str
+    country: str | None
+    country_code: str | None
+    city: str | None
+    group: NordVPNServerGroup | None
+    server: str | None
+    server_name: str | None
+
+    @classmethod
+    def from_proto(cls, entry: pb.RecentConnectionModel) -> Self | None:
+        country = entry.country.strip() or None
+        country_code = entry.country_code.strip() or None
+        city = entry.city.strip() or None
+        group = CATALOG_GROUPS.get(entry.group)
+        server = entry.specific_server.strip().lower()
+        if not re.fullmatch(r"[a-z]{2}-?[a-z]*[0-9]+", server):
+            server = None
+        has_country = country is not None or country_code is not None
+        match entry.connection_type:
+            case pb.COUNTRY if has_country and entry.group == pb.UNDEFINED_GROUP:
+                type_ = "country"
+            case pb.CITY if has_country and city and entry.group == pb.UNDEFINED_GROUP:
+                type_ = "city"
+            case pb.SPECIFIC_SERVER if server and entry.group == pb.UNDEFINED_GROUP:
+                type_ = "server"
+            case pb.GROUP if group and group != NordVPNServerGroup.STANDARD:
+                type_ = "group"
+            case pb.COUNTRY_WITH_GROUP if has_country and group and group != NordVPNServerGroup.STANDARD:
+                type_ = "country_with_group"
+            case pb.SPECIFIC_SERVER_WITH_GROUP if group and group != NordVPNServerGroup.STANDARD:
+                if server:
+                    type_ = "server_with_group"
+                elif not entry.specific_server and has_country and city:
+                    # The daemon uses this rule for a city selected with a specialty group.
+                    type_ = "city_with_group"
+                else:
+                    return None
+            case _:
+                return None
+        return cls(
+            type_,
+            country,
+            country_code,
+            city,
+            group,
+            server,
+            (entry.specific_server_name.strip() or None) if server else None,
+        )
+
+
 class NordVPNSetting(StrEnum):
     """The boolean preferences exposed as configuration switches."""
 
@@ -274,7 +330,6 @@ _SERVICE_STATUSES = {
     1000: "active",
     3020: "inactive",
 }
-
 
 _MFA_STATUSES = {
     pb.ENABLED: "enabled",

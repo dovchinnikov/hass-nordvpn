@@ -8,6 +8,7 @@ import grpc
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.nordvpn import _catalog
 from custom_components.nordvpn import coordinator as coordinator_module
 from custom_components.nordvpn._proto import nordvpn_pb2 as pb
 from custom_components.nordvpn._transport import NordVPNConnectionError
@@ -224,13 +225,13 @@ async def test_empty_country_list_is_unavailable_but_empty_cities_valid(client, 
 @pytest.mark.parametrize("method", ["countries", "cities"])
 async def test_catalog_failure_isolated_from_connection(hass, selection_entry, client, daemon, wait_until, method, monkeypatch):
     delays = (0.01, 0.02)
-    monkeypatch.setattr(coordinator_module, "_CATALOG_RETRY_DELAYS", delays)
+    monkeypatch.setattr(_catalog, "_CATALOG_RETRY_DELAYS", delays)
     active(daemon)
     setattr(daemon, method + "_error", grpc.StatusCode.UNAVAILABLE)
     selected(hass, selection_entry, "Netherlands", "Amsterdam")
     coordinator = NordVPNCoordinator(hass, selection_entry, client)
     await coordinator.async_refresh()
-    await wait_until(lambda: coordinator._locations_task.done())
+    await wait_until(lambda: coordinator._catalog._locations_task.done())
     assert coordinator.last_update_success
     assert NordVPNConnectionSwitch(coordinator).is_on
     assert not NordVPNLocationSelect(coordinator, city=True).available
@@ -305,9 +306,9 @@ async def test_shutdown_cancels_pending_catalog_read(hass, selection_entry, clie
     coordinator = NordVPNCoordinator(hass, selection_entry, client)
     await coordinator.async_refresh()
     await wait_until(lambda: "Countries" in daemon.calls)
-    task = coordinator._locations_task
+    task = coordinator._catalog._locations_task
     await coordinator.async_shutdown()
-    assert task.done() and coordinator._locations_task is None
+    assert task.done() and coordinator._catalog._locations_task is None
 
 
 async def test_location_commands_share_connection_lock(hass, selection_entry, client, daemon, wait_until):

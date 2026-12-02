@@ -69,6 +69,11 @@ class FakeDaemon:
     servers_error: grpc.StatusCode | None = None
     groups_error: grpc.StatusCode | None = None
     servers_delay: float = 0
+    recommended_by_protocol: dict[int, pb.RecommendedServerLocation] = field(default_factory=dict)
+    recommended_error: grpc.StatusCode | None = None
+    recommended_release: asyncio.Event | None = None
+    recent_destinations: list[pb.RecentConnectionModel] = field(default_factory=list)
+    recent_error: grpc.StatusCode | None = None
     connect_requests: list[str] = field(default_factory=list)
     connect_groups: list[str] = field(default_factory=list)
     setting_values: dict = field(
@@ -247,6 +252,16 @@ class FakeDaemon:
                             self.get_servers,
                             request_deserializer=pb.Empty.FromString,
                             response_serializer=pb.ServersResponse.SerializeToString,
+                        ),
+                        "RecommendedServer": grpc.unary_unary_rpc_method_handler(
+                            self.get_recommended_location,
+                            request_deserializer=pb.Empty.FromString,
+                            response_serializer=pb.RecommendedServerLocation.SerializeToString,
+                        ),
+                        "GetRecentConnections": grpc.unary_unary_rpc_method_handler(
+                            self.get_recent_destinations,
+                            request_deserializer=pb.RecentConnectionsRequest.FromString,
+                            response_serializer=pb.RecentConnectionsResponse.SerializeToString,
                         ),
                         "Groups": grpc.unary_unary_rpc_method_handler(
                             self.groups,
@@ -429,6 +444,21 @@ class FakeDaemon:
             await context.abort(self.groups_error, "test groups error")
         return pb.ServerGroupsList(type=1000, servers=[pb.ServerGroup(name=name) for name in self.group_names])
 
+    async def get_recommended_location(self, request, context):
+        self.calls.append("RecommendedServer")
+        response = self.recommended_by_protocol.get(self.protocol, pb.RecommendedServerLocation())
+        if self.recommended_release is not None:
+            await self.recommended_release.wait()
+        if self.recommended_error:
+            await context.abort(self.recommended_error, "test recommendation error")
+        return response
+
+    async def get_recent_destinations(self, request, context):
+        self.calls.append("GetRecentConnections")
+        if self.recent_error:
+            await context.abort(self.recent_error, "test recent error")
+        return pb.RecentConnectionsResponse(connections=self.recent_destinations)
+
     async def set_protocol(self, request, context):
         self.calls.append("SetVPNProtocol")
         self.protocol_requests.append(request.SerializeToString())
@@ -524,6 +554,8 @@ class FakeDaemon:
                 "Cities",
                 "GetServers",
                 "Groups",
+                "RecommendedServer",
+                "GetRecentConnections",
             }
         ]
 

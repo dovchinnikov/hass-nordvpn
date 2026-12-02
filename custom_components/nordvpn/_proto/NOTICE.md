@@ -23,6 +23,8 @@ repository root:
 - `protobuf/daemon/login.proto`
 - `protobuf/daemon/pause.proto`
 - `protobuf/daemon/ping.proto`
+- `protobuf/daemon/recent_connections.proto`
+- `protobuf/daemon/server_selection_rule.proto`
 - `protobuf/daemon/servers.proto`
 - `protobuf/daemon/set.proto`
 - `protobuf/daemon/settings.proto`

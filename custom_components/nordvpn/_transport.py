@@ -17,6 +17,8 @@ from ._daemon_models import (
     NordVPNAccountEvent,
     NordVPNLocation,
     NordVPNLoginEvent,
+    NordVPNRecentDestination,
+    NordVPNRecommendedLocation,
     NordVPNServer,
     NordVPNServerGroup,
     NordVPNSetting,
@@ -33,13 +35,6 @@ _SUBSCRIPTION_TIMEOUT = 10.0
 
 _COMMAND_TIMEOUT = 90.0
 
-
-_PAUSE_ERRORS = {
-    2000: "VPN must be connected and not already paused",
-    3058: "Cannot pause a Meshnet exit-node connection",
-}
-
-
 _PROTOCOL_ERRORS = {
     3004: "Unable to save the VPN protocol configuration",
     3049: "Post-quantum VPN requires NordLynx; disable it before selecting another protocol",
@@ -47,6 +42,10 @@ _PROTOCOL_ERRORS = {
     3081: "This VPN protocol is incompatible with the auto-connect destination",
 }
 
+_PAUSE_ERRORS = {
+    2000: "VPN must be connected and not already paused",
+    3058: "Cannot pause a Meshnet exit-node connection",
+}
 
 # Each method has its own wire format. The last item identifies a oneof success
 # field; Payload responses instead use application codes 1000 and 2000.
@@ -265,6 +264,16 @@ class NordVPNClient:
             request_serializer=pb.Empty.SerializeToString,
             response_deserializer=pb.ServersResponse.FromString,
         )
+        self._recommended = self._channel.unary_unary(
+            "/pb.Daemon/RecommendedServer",
+            request_serializer=pb.Empty.SerializeToString,
+            response_deserializer=pb.RecommendedServerLocation.FromString,
+        )
+        self._recent = self._channel.unary_unary(
+            "/pb.Daemon/GetRecentConnections",
+            request_serializer=pb.RecentConnectionsRequest.SerializeToString,
+            response_deserializer=pb.RecentConnectionsResponse.FromString,
+        )
         self._logged_in = self._channel.unary_unary(
             "/pb.Daemon/IsLoggedIn",
             request_serializer=pb.Empty.SerializeToString,
@@ -412,6 +421,35 @@ class NordVPNClient:
                         )
                     )
         return tuple(sorted(servers, key=lambda server: server.hostname))
+
+    async def async_get_recommended_location(self) -> NordVPNRecommendedLocation | None:
+        """Ask the daemon which location its default target currently favors."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        try:
+            response = await self._recommended(pb.Empty(), timeout=_SUBSCRIPTION_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"RecommendedServer RPC failed ({err.code().name})") from err
+        location = NordVPNRecommendedLocation(
+            response.country_name.strip() or None,
+            response.country_code.strip() or None,
+            response.city_name.strip() or None,
+        )
+        return location if location.country or location.country_code else None
+
+    async def async_get_recent_destinations(
+        self,
+    ) -> tuple[NordVPNRecentDestination, ...]:
+        """Read the daemon's stored recent destinations in newest-first order."""
+        if self._closed:
+            raise NordVPNConnectionError("Daemon client is closed")
+        try:
+            response = await self._recent(pb.RecentConnectionsRequest(), timeout=_SUBSCRIPTION_TIMEOUT)
+        except aio.AioRpcError as err:
+            raise NordVPNConnectionError(f"GetRecentConnections RPC failed ({err.code().name})") from err
+        return tuple(
+            destination for entry in response.connections if (destination := NordVPNRecentDestination.from_proto(entry)) is not None
+        )
 
     async def async_set_protocol(self, protocol: str) -> None:
         """Set the configured protocol without reconnecting or guessing state."""

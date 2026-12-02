@@ -5,11 +5,16 @@
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
 from ._transport import NordVPNClient
 from .const import CONF_SOCKET_PATH, DOMAIN
 from .coordinator import NordVPNCoordinator
+from .services import async_setup_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS = (
     Platform.BINARY_SENSOR,
@@ -20,6 +25,12 @@ PLATFORMS = (
 )
 
 type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register discovery actions for NordVPN daemon entries."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> bool:
