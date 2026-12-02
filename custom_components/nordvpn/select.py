@@ -18,7 +18,7 @@ from ._daemon_models import (
 )
 from .const import AUTOMATIC_LOCATION, AUTOMATIC_SERVER_GROUP, PAUSE_TIMEOUT_OPTIONS
 from .coordinator import NordVPNCoordinator
-from .entity import NordVPNEntity
+from .entity import NordVPNControlEntity
 
 PARALLEL_UPDATES = 0
 
@@ -43,7 +43,7 @@ async def async_setup_entry(
     )
 
 
-class NordVPNPauseTimeoutSelect(NordVPNEntity, SelectEntity):
+class NordVPNPauseTimeoutSelect(NordVPNControlEntity, SelectEntity):
     """Persist the duration used by the Pause button in native HA options."""
 
     _attr_translation_key = "pause_timeout"
@@ -61,7 +61,7 @@ class NordVPNPauseTimeoutSelect(NordVPNEntity, SelectEntity):
         self.coordinator.async_select_pause_timeout(option)
 
 
-class NordVPNProtocolSelect(NordVPNEntity, SelectEntity):
+class NordVPNProtocolSelect(NordVPNControlEntity, SelectEntity):
     """Use settings snapshots and pushed changes as the source of truth."""
 
     _attr_translation_key = "protocol"
@@ -84,7 +84,7 @@ class NordVPNProtocolSelect(NordVPNEntity, SelectEntity):
         await self.coordinator.async_set_protocol(option)
 
 
-class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
+class NordVPNLocationSelect(NordVPNControlEntity, SelectEntity):
     """Select destinations while stopped, or switch an active tunnel."""
 
     def __init__(self, coordinator: NordVPNCoordinator, *, city: bool) -> None:
@@ -134,12 +134,13 @@ class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
         return None
 
     @property
-    def extra_state_attributes(self) -> dict[str, str] | None:
+    def extra_state_attributes(self) -> dict[str, str]:
+        attributes = self._attr_extra_state_attributes
         data = self.coordinator.data
         location = data.recommended_location
         if self._city or not self.available or not data.manual_target_is_automatic or location is None:
-            return None
-        return {
+            return attributes
+        return attributes | {
             key: value
             for key, value in (
                 ("recommended_country", location.country),
@@ -153,7 +154,7 @@ class NordVPNLocationSelect(NordVPNEntity, SelectEntity):
         await self.coordinator.async_select_location(option, city=self._city)
 
 
-class NordVPNServerSelect(NordVPNEntity, SelectEntity):
+class NordVPNServerSelect(NordVPNControlEntity, SelectEntity):
     """Select a named server or a specialty group for manual connections."""
 
     def __init__(self, coordinator: NordVPNCoordinator, *, specialty: bool) -> None:
@@ -194,7 +195,7 @@ class NordVPNServerSelect(NordVPNEntity, SelectEntity):
         await self.coordinator.async_select_server(option, specialty=self._specialty)
 
 
-class NordVPNAutoConnectSelect(NordVPNEntity, SelectEntity):
+class NordVPNAutoConnectSelect(NordVPNControlEntity, SelectEntity):
     """Edit the daemon's startup destination from the Configuration section."""
 
     _attr_entity_category = EntityCategory.CONFIG

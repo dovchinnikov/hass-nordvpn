@@ -108,11 +108,14 @@ async def test_lookup_reads_and_previews_recommendation(hass, discovery_entry, d
         },
     }
     await wait_until(lambda: hass.states.get(COUNTRY).state == "Automatic")
+    description = hass.states.get(COUNTRY).attributes["description"]
     await select(hass, COUNTRY, "Germany")
     assert "recommended_city" not in hass.states.get(COUNTRY).attributes
+    assert hass.states.get(COUNTRY).attributes["description"] == description
     await select(hass, COUNTRY, "Automatic")
     await wait_until(lambda: hass.states.get(COUNTRY).attributes.get("recommended_city") == "Amsterdam")
     attributes = hass.states.get(COUNTRY).attributes
+    assert attributes["description"] == description
     assert attributes["recommended_country"] == "Netherlands"
     assert attributes["recommended_country_code"] == "NL"
     assert "recommended_city" not in hass.states.get("select.nordvpn_city").attributes

@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import NordVPNConfigEntry
 from ._daemon_models import ConnectionState, NordVPNSetting
 from .coordinator import NordVPNCoordinator
-from .entity import NordVPNEntity
+from .entity import NordVPNControlEntity
 
 PARALLEL_UPDATES = 0
 
@@ -98,7 +98,7 @@ async def async_setup_entry(
     )
 
 
-class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
+class NordVPNConnectionSwitch(NordVPNControlEntity, SwitchEntity):
     """Connect, cancel or disconnect, with state confirmed by the daemon."""
 
     _attr_translation_key = "connection"
@@ -126,7 +126,7 @@ class NordVPNConnectionSwitch(NordVPNEntity, SwitchEntity):
         await self.coordinator.async_set_connected(False)
 
 
-class NordVPNSettingSwitch(NordVPNEntity, SwitchEntity):
+class NordVPNSettingSwitch(NordVPNControlEntity, SwitchEntity):
     """Expose a configured preference, confirmed by the daemon subscription."""
 
     entity_description: NordVPNSettingDescription

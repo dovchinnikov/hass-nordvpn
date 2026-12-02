@@ -51,6 +51,12 @@ async def test_every_enabled_entity_is_unavailable_during_daemon_loss(hass, daem
     assert len(entity_ids) == 36
     assert {e.entity_id for e in entities if e.domain == "binary_sensor"} == {"binary_sensor.nordvpn_daemon_update_available"}
     await wait_until(lambda: all(hass.states.get(e) is not None and hass.states.get(e).state != "unavailable" for e in entity_ids))
+    controls = [hass.states.get(e.entity_id) for e in entities if e.domain in {"switch", "select"}]
+    assert len(controls) == 21
+    for control in controls:
+        assert isinstance(control.attributes.get("description"), str)
+        assert control.attributes["description"].strip()
+        assert "description" in control.state_info["unrecorded_attributes"]
     devices = dr.async_get(hass)
     device = devices.async_get_device_by_identifier(("nordvpn", entry.entry_id), entry.entry_id)
     await wait_until(lambda: devices.async_get(device.id).sw_version == "6.1.0")

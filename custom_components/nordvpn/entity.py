@@ -4,6 +4,7 @@
 
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from ._docs import CONTROL_DESCRIPTIONS
 from .coordinator import NordVPNCoordinator
 from .monitoring import NordVPNMonitoringCoordinator
 
@@ -20,3 +21,15 @@ class NordVPNEntity(CoordinatorEntity[NordVPNCoordinator | NordVPNMonitoringCoor
         self._attr_unique_id = f"{entry_id}_{key}"
         connection = coordinator.connection if isinstance(coordinator, NordVPNMonitoringCoordinator) else coordinator
         self._attr_device_info = connection.device_info
+
+
+class NordVPNControlEntity(NordVPNEntity):
+    """Expose control help in More Info without recording it."""
+
+    _unrecorded_attributes = frozenset({"description"})
+
+    def __init__(self, coordinator: NordVPNCoordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._attr_extra_state_attributes = {
+            "description": CONTROL_DESCRIPTIONS[key],
+        }
