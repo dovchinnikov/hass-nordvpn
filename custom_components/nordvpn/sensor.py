@@ -3,7 +3,9 @@
 """NordVPN status, optional connection readings and diagnostics."""
 
 from dataclasses import dataclass
-from math import floor
+from datetime import datetime
+from math import ceil, floor
+from time import monotonic
 from typing import Any, ClassVar
 
 from homeassistant.components.sensor import (
@@ -13,9 +15,10 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import UnitOfInformation, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from . import NordVPNConfigEntry
 from ._daemon_models import ConnectionState
@@ -173,6 +176,7 @@ class NordVPNSensor(NordVPNValueSensor):
             description.key,
         )
         self.entity_description = description
+        self._cancel_pause_tick: CALLBACK_TYPE | None = None
         if description.key == "status":
             self.entity_id = "sensor.nordvpn_connection"
 
@@ -180,15 +184,56 @@ class NordVPNSensor(NordVPNValueSensor):
         """Keep Status attributes current even when optional sensors are disabled."""
         await super().async_added_to_hass()
         if self.entity_description.key == "status":
+            self.async_on_remove(self._async_stop_pause_countdown)
             self.async_on_remove(self.coordinator.monitoring.async_add_listener(self._handle_coordinator_update))
+            self._async_schedule_pause_tick()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self.entity_description.key == "status":
+            self._async_schedule_pause_tick()
+        super()._handle_coordinator_update()
+
+    @callback
+    def _async_schedule_pause_tick(self) -> None:
+        status = self.coordinator.data.status
+        if (
+            not self.available
+            or status.state != ConnectionState.PAUSED
+            or status.pause_deadline is None
+            or status.pause_deadline <= monotonic()
+        ):
+            self._async_stop_pause_countdown()
+        elif self._cancel_pause_tick is None:
+            self._cancel_pause_tick = async_call_later(self.hass, 1, self._async_pause_tick)
+
+    @callback
+    def _async_stop_pause_countdown(self) -> None:
+        if self._cancel_pause_tick is not None:
+            self._cancel_pause_tick()
+            self._cancel_pause_tick = None
+
+    @callback
+    def _async_pause_tick(self, _now: datetime) -> None:
+        self._cancel_pause_tick = None
+        self._handle_coordinator_update()
 
     @property
-    def extra_state_attributes(self) -> dict[str, str | int]:
-        """Expose only current, valid readings from the two independent sources."""
-        if self.entity_description.key != "status" or not self.available or self.native_value != ConnectionState.CONNECTED:
+    def extra_state_attributes(self) -> dict[str, str | int | bool]:
+        """Expose only current readings for the daemon-confirmed connection state."""
+        if self.entity_description.key != "status" or not self.available:
             return {}
         status = self.coordinator.data.status
-        attributes: dict[str, str | int | None] = {
+        if status.state == ConnectionState.PAUSED:
+            if status.paused_at is None or status.pause_deadline is None:
+                return {}
+            return {
+                "paused_at": status.paused_at.isoformat(),
+                "pause_remaining_duration": max(0, ceil(status.pause_deadline - monotonic())),
+            }
+        if status.state != ConnectionState.CONNECTED:
+            return {}
+        attributes: dict[str, str | int | bool | None] = {
             "city": status.city,
             "country": status.country,
             "protocol": status.current_protocol,
@@ -197,6 +242,16 @@ class NordVPNSensor(NordVPNValueSensor):
             "ip": status.ip,
             "post_quantum_vpn": status.post_quantum,
             "server": status.server,
+            "country_code": status.country_code,
+            "requested_country": status.requested_country,
+            "requested_country_code": status.requested_country_code,
+            "requested_city": status.requested_city,
+            "requested_server": status.requested_server,
+            "requested_server_group": status.requested_server_group,
+            "connection_origin": status.connection_origin,
+            "obfuscated": status.obfuscated,
+            "is_mesh_peer": status.is_mesh_peer,
+            "ech": status.ech,
         }
         monitoring = self.coordinator.monitoring
         if monitoring.last_update_success and monitoring.data.connection_revision == self.coordinator.connection_revision:

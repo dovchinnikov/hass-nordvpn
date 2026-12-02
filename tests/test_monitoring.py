@@ -59,6 +59,8 @@ async def test_optional_sensors_and_status_attributes(hass, entry, client, conne
         "protocol": "UDP",
         "technology": "NordLynx",
         "post_quantum_vpn": "enabled",
+        "obfuscated": False,
+        "is_mesh_peer": False,
         "tx_bytes": 2**54 + 1,
         "rx_bytes": 2**55 + 3,
         "uptime": 123,
@@ -80,6 +82,78 @@ async def test_optional_sensors_and_status_attributes(hass, entry, client, conne
     assert sensors["connection_post_quantum"].options == ["enabled", "disabled"]
     assert len({frozenset(sensor.device_info["identifiers"]) for sensor in sensors.values()}) == 1
     await coordinator.async_shutdown()
+
+
+async def test_status_metadata_and_pause_countdown(hass, connected, wait_until, monkeypatch):
+    from homeassistant import config_entries
+
+    from custom_components.nordvpn import _daemon_models, sensor
+
+    now = 100.0
+    monkeypatch.setattr(_daemon_models, "monotonic", lambda: now)
+    monkeypatch.setattr(sensor, "monotonic", lambda: now)
+    connected.details.update(
+        country_code="NL",
+        parameters=pb.ConnectionParameters(
+            source=pb.AUTO,
+            country="Belgium",
+            country_code="BE",
+            city="Brussels",
+            server_name="Belgium #1",
+            group=pb.DOUBLE_VPN,
+        ),
+        obfuscated=True,
+        is_mesh_peer=True,
+        ech=True,
+    )
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": connected.socket_path},
+    )
+    await hass.async_block_till_done()
+
+    def status():
+        return hass.states.get("sensor.nordvpn_connection")
+
+    metadata = {
+        "country_code": "NL",
+        "requested_country": "Belgium",
+        "requested_country_code": "BE",
+        "requested_city": "Brussels",
+        "requested_server": "Belgium #1",
+        "requested_server_group": "double_vpn",
+        "connection_origin": "automatic",
+        "obfuscated": True,
+        "is_mesh_peer": True,
+    }
+    assert metadata.items() <= status().attributes.items()
+    assert "ech" not in status().attributes
+
+    connected.details.update(vpn_protocol=pb.VPN_PROTOCOL_NORDWHISPER, ech=False)
+    connected.push_state(pb.CONNECTED)
+    await wait_until(lambda: status().attributes.get("ech") is False)
+
+    connected.details.update(paused_at={"seconds": 1_767_225_600}, pause_remaining_duration_sec=5)
+    connected.push_state(pb.PAUSED)
+    await wait_until(lambda: status().state == "paused")
+    assert status().attributes["paused_at"] == "2026-01-01T00:00:00+00:00"
+    assert status().attributes["pause_remaining_duration"] == 5
+    assert "ech" not in status().attributes
+    assert not metadata.keys() & status().attributes.keys()
+
+    status_calls = connected.calls.count("Status")
+    now = 106.0
+    await wait_until(lambda: status().attributes["pause_remaining_duration"] == 0)
+    assert status().state == "paused"
+    assert connected.calls.count("Status") == status_calls
+
+    connected.details["ech"] = True
+    connected.push_state(pb.CONNECTED)
+    await wait_until(lambda: status().attributes.get("ech") is True)
+    assert "paused_at" not in status().attributes
+    assert "pause_remaining_duration" not in status().attributes
+    await hass.config_entries.async_unload(result["result"].entry_id)
 
 
 async def test_native_status_attributes_poll_with_optional_sensors_disabled(hass, connected, wait_until):

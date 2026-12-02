@@ -26,6 +26,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "daemon_update_available": {
+        "name": "Daemon update available"
+      }
+    },
     "button": {
       "pause": {
         "name": "Pause"
@@ -137,6 +142,55 @@
               "enabled": "Enabled",
               "disabled": "Disabled"
             }
+          },
+          "paused_at": {
+            "name": "Pause started at"
+          },
+          "pause_remaining_duration": {
+            "name": "Pause remaining duration, s"
+          },
+          "ech": {
+            "name": "Connection Encrypted Client Hello"
+          },
+          "country_code": {
+            "name": "Connection country code"
+          },
+          "requested_country": {
+            "name": "Requested country"
+          },
+          "requested_country_code": {
+            "name": "Requested country code"
+          },
+          "requested_city": {
+            "name": "Requested city"
+          },
+          "requested_server": {
+            "name": "Requested server"
+          },
+          "requested_server_group": {
+            "name": "Requested server group",
+            "state": {
+              "double_vpn": "Double VPN",
+              "onion_over_vpn": "Onion over VPN",
+              "dedicated_ip": "Dedicated IP",
+              "standard_vpn_servers": "Standard VPN servers",
+              "openvpn_obfuscated": "OpenVPN obfuscated servers",
+              "dedicated_server": "Dedicated Server",
+              "nordwhisper_obfuscated": "NordWhisper obfuscated servers"
+            }
+          },
+          "connection_origin": {
+            "name": "Connection origin",
+            "state": {
+              "manual": "Manual",
+              "automatic": "Automatic"
+            }
+          },
+          "obfuscated": {
+            "name": "Connection obfuscated"
+          },
+          "is_mesh_peer": {
+            "name": "Connection to Meshnet peer"
           }
         }
       },

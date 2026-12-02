@@ -12,6 +12,7 @@ from .const import CONF_SOCKET_PATH, DOMAIN
 from .coordinator import NordVPNCoordinator
 
 PLATFORMS = (
+    Platform.BINARY_SENSOR,
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.SELECT,

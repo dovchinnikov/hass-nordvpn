@@ -3,7 +3,9 @@
 """Data and protobuf conversions shared by the NordVPN daemon integration."""
 
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
+from time import monotonic
 from typing import Self
 
 from ._proto import nordvpn_pb2 as pb
@@ -27,6 +29,23 @@ _STATES = {
 }
 
 
+_CONNECTION_ORIGINS = {
+    pb.MANUAL: "manual",
+    pb.AUTO: "automatic",
+}
+
+
+_SERVER_GROUPS = {
+    pb.DOUBLE_VPN: "double_vpn",
+    pb.ONION_OVER_VPN: "onion_over_vpn",
+    pb.DEDICATED_IP: "dedicated_ip",
+    pb.STANDARD_VPN_SERVERS: "standard_vpn_servers",
+    pb.OVPN_OBFUSCATED: "openvpn_obfuscated",
+    pb.DEDICATED_SERVER: "dedicated_server",
+    pb.NW_OBFUSCATED: "nordwhisper_obfuscated",
+}
+
+
 # The daemon unified technology and transport in VPNProtocol in version 6.1.
 # Only OpenVPN exposes a selectable UDP/TCP transport; NordLynx uses UDP.
 _PROTOCOLS = {
@@ -45,7 +64,7 @@ VPN_PROTOCOL_OPTIONS = tuple(VPN_PROTOCOL_IDS)
 
 @dataclass(frozen=True)
 class NordVPNStatus:
-    """An immutable daemon reading, with raw bytes and uptime in seconds."""
+    """An immutable daemon reading, including active tunnel or pause details."""
 
     state: ConnectionState
     city: str | None = None
@@ -59,14 +78,37 @@ class NordVPNStatus:
     tx_bytes: int | None = None
     rx_bytes: int | None = None
     uptime: float | None = None
+    country_code: str | None = None
+    requested_country: str | None = None
+    requested_country_code: str | None = None
+    requested_city: str | None = None
+    requested_server: str | None = None
+    requested_server_group: str | None = None
+    connection_origin: str | None = None
+    obfuscated: bool | None = None
+    is_mesh_peer: bool | None = None
+    ech: bool | None = None
+    paused_at: datetime | None = None
+    pause_deadline: float | None = None
 
     @classmethod
     def from_proto(cls, status: pb.StatusResponse) -> Self:
         state = _STATES.get(status.state, ConnectionState.UNKNOWN)
+        if state == ConnectionState.PAUSED and status.HasField("paused_at"):
+            try:
+                paused_at = status.paused_at.ToDatetime(tzinfo=UTC)
+            except ValueError:
+                return cls(state=state)
+            return cls(
+                state=state,
+                paused_at=paused_at,
+                pause_deadline=monotonic() + status.pause_remaining_duration_sec,
+            )
         if state != ConnectionState.CONNECTED:
             # Never retain the previous server or present inactive tunnel counters.
             return cls(state=state)
         _, technology, protocol = _PROTOCOLS.get(status.vpn_protocol, (None, None, None))
+        requested = status.parameters
         return cls(
             state=state,
             city=status.city or None,
@@ -80,6 +122,16 @@ class NordVPNStatus:
             tx_bytes=status.upload,
             rx_bytes=status.download,
             uptime=status.uptime / 1_000_000_000 if status.uptime >= 0 else None,
+            country_code=status.country_code or None,
+            requested_country=requested.country or None,
+            requested_country_code=requested.country_code or None,
+            requested_city=requested.city or None,
+            requested_server=requested.server_name or None,
+            requested_server_group=_SERVER_GROUPS.get(requested.group),
+            connection_origin=_CONNECTION_ORIGINS.get(requested.source),
+            obfuscated=status.obfuscated,
+            is_mesh_peer=status.is_mesh_peer,
+            ech=status.ech if status.vpn_protocol == pb.VPN_PROTOCOL_NORDWHISPER else None,
         )
 
 

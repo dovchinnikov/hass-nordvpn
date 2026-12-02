@@ -4,6 +4,8 @@
 syntax = "proto3";
 package nordvpn_ha.pb;
 
+import "google/protobuf/timestamp.proto";
+
 message Empty {}
 message Payload {
   int64 type = 1;
@@ -34,6 +36,30 @@ enum VPNProtocol {
   VPN_PROTOCOL_OPENVPN_TCP = 3;
   VPN_PROTOCOL_NORDWHISPER = 4;
 }
+enum ConnectionSource {
+  UNKNOWN_SOURCE = 0;
+  MANUAL = 1;
+  AUTO = 2;
+}
+// Subset of config.ServerGroup used for requested connection parameters.
+enum ConnectionServerGroup {
+  UNDEFINED_GROUP = 0;
+  DOUBLE_VPN = 1;
+  ONION_OVER_VPN = 3;
+  DEDICATED_IP = 9;
+  STANDARD_VPN_SERVERS = 11;
+  OVPN_OBFUSCATED = 17;
+  DEDICATED_SERVER = 99;
+  NW_OBFUSCATED = 100;
+}
+message ConnectionParameters {
+  ConnectionSource source = 1;
+  string country = 2;
+  string city = 3;
+  ConnectionServerGroup group = 4;
+  string server_name = 5;
+  string country_code = 6;
+}
 message StatusResponse {
   ConnectionState state = 1;
   string ip = 4;
@@ -45,7 +71,14 @@ message StatusResponse {
   // Go time.Duration, in nanoseconds. -1 means no active connection.
   int64 uptime = 10;
   string name = 11;
+  ConnectionParameters parameters = 13;
   bool postQuantum = 14;
+  bool is_mesh_peer = 15;
+  string country_code = 17;
+  bool obfuscated = 18;
+  google.protobuf.Timestamp paused_at = 19;
+  uint32 pause_remaining_duration_sec = 20;
+  bool ech = 21;
   VPNProtocol vpn_protocol = 22;
 }
 message AutoconnectData { bool enabled = 1; }

@@ -7,6 +7,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import EntityCategory
 
 from custom_components.nordvpn import coordinator as coordinator_module
 
@@ -36,7 +37,7 @@ async def test_service_info_version_without_version_sensor(hass, daemon, wait_un
     assert device.model == "NordVPN Linux daemon"
     assert device.manufacturer == "Nord Security"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == 25
+    assert len(entities) == 26
     assert not any(e.unique_id == f"{entry.entry_id}_version" for e in entities)
     assert hass.states.get("sensor.nordvpn_version") is None
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -52,12 +53,22 @@ async def test_service_version_updates_and_keeps_last_read_on_failure(hass, daem
     entry, device_id = await setup_service(hass, daemon)
     devices = dr.async_get(hass)
     await wait_until(lambda: devices.async_get(device_id).sw_version == "6.1.0")
+    update_sensor = "binary_sensor.nordvpn_daemon_update_available"
+    registry_entry = er.async_get(hass).async_get(update_sensor)
+    assert registry_entry.unique_id == f"{entry.entry_id}_daemon_update_available"
+    assert registry_entry.entity_category == EntityCategory.DIAGNOSTIC
+    assert hass.states.get(update_sensor).attributes["device_class"] == "update"
+    assert hass.states.get(update_sensor).state == "on"
+
     daemon.version_minor = 2
+    daemon.version_code = 1000
     daemon.push_version()
     await wait_until(lambda: devices.async_get(device_id).sw_version == "6.2.0")
+    assert hass.states.get(update_sensor).state == "off"
     daemon.version_error = grpc.StatusCode.UNAVAILABLE
     daemon.push_version()
     await wait_until(lambda: entry.runtime_data.data.version is None)
+    assert hass.states.get(update_sensor).state == "unavailable"
     assert devices.async_get(device_id).sw_version == "6.2.0"
     assert entry.runtime_data.subscription_available
     assert hass.states.get("sensor.nordvpn_account").state == "logged_in"
@@ -67,8 +78,10 @@ async def test_service_version_updates_and_keeps_last_read_on_failure(hass, daem
     assert devices.async_get(device_id).sw_version == "6.2.0"
     daemon.version_error = None
     daemon.version_minor = 3
+    daemon.version_code = 3015
     daemon.subscription_error = None
     await wait_until(lambda: devices.async_get(device_id).sw_version == "6.3.0")
+    assert hass.states.get(update_sensor).state == "on"
     assert devices.async_get(device_id).model == "NordVPN Linux daemon"
     assert devices.async_get(device_id).manufacturer == "Nord Security"
     assert len(devices.devices) == 1
