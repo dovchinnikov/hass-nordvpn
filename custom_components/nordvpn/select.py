@@ -199,6 +199,7 @@ class NordVPNAutoConnectSelect(NordVPNControlEntity, SelectEntity):
     """Edit the daemon's startup destination from the Configuration section."""
 
     _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
 
     def __init__(
         self,

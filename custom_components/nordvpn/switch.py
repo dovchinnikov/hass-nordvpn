@@ -36,36 +36,43 @@ SETTINGS = (
         key=NordVPNSetting.REAL_TIME_PROTECTION,
         translation_key="real_time_protection",
         icon="mdi:shield-check",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.AUTO_CONNECT,
         translation_key="auto_connect",
         icon="mdi:connection",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.LAN_DISCOVERY,
         translation_key="lan_discovery",
         icon="mdi:lan",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.FIREWALL,
         translation_key="firewall",
         icon="mdi:wall-fire",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.KILL_SWITCH,
         translation_key="kill_switch",
         icon="mdi:network-off",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.ROUTING,
         translation_key="routing",
         icon="mdi:router-network",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.ARP_IGNORE,
         translation_key="arp_ignore",
         icon="mdi:lan-disconnect",
+        entity_registry_enabled_default=False,
     ),
     NordVPNSettingDescription(
         key=NordVPNSetting.ECH,
@@ -81,6 +88,7 @@ SETTINGS = (
         key=NordVPNSetting.MESHNET,
         translation_key="meshnet",
         icon="mdi:lan-connect",
+        entity_registry_enabled_default=False,
     ),
 )
 

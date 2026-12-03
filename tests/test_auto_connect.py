@@ -48,8 +48,12 @@ async def test_auto_connect_entities_follow_daemon_with_independent_cities(hass,
     group = "select.nordvpn_auto_connect_group"
     switch = "switch.nordvpn_auto_connect"
     registry = entity_registry.async_get(hass)
-    for entity_id in (country, city, group):
-        assert registry.async_get(entity_id).entity_category is EntityCategory.CONFIG
+    for entity_id in (country, city, group, switch):
+        entity = registry.async_get(entity_id)
+        assert entity.entity_category is EntityCategory.CONFIG
+        assert entity.disabled_by is entity_registry.RegistryEntryDisabler.INTEGRATION
+        registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
     await wait_until(lambda: hass.states.get(city).state == "Salt Lake City")
     assert hass.states.get(country).state == "United States"
     assert hass.states.get(group).state == "standard_vpn_servers"

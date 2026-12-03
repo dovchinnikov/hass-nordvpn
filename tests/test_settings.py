@@ -354,6 +354,11 @@ async def test_ha_setting_service_and_external_update(hass, daemon, wait_until):
     registry = entity_registry.async_get(hass)
     switches = {setting: registry.async_get_entity_id("switch", "nordvpn", f"{entry.entry_id}_{setting}") for setting in NordVPNSetting}
     assert all(switches.values())
+    for entity_id in switches.values():
+        if registry.async_get(entity_id).disabled_by is not None:
+            registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     for setting, entity_id in switches.items():
         assert registry.async_get(entity_id).entity_category == EntityCategory.CONFIG
         if setting == NordVPNSetting.ECH:

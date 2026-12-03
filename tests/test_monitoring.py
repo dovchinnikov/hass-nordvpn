@@ -195,7 +195,11 @@ async def test_native_status_attributes_poll_with_optional_sensors_disabled(hass
         assert key in hass.states.get(entity_id).attributes
         assert translations[f"component.nordvpn.entity.sensor.status.state_attributes.{key}.name"] == label
     registry = entity_registry.async_get(hass)
-    optional = [item for item in entity_registry.async_entries_for_config_entry(registry, entry.entry_id) if item.disabled_by is not None]
+    optional = [
+        item
+        for item in entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
+        if item.domain == "sensor" and item.disabled_by is not None
+    ]
     assert len(optional) == 11
     assert all(hass.states.get(item.entity_id) is None for item in optional)
     # Status alone keeps the existing monitoring coordinator subscribed/polling.

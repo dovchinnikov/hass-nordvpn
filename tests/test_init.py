@@ -142,9 +142,24 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1
     disabled = [entity for entity in entities if entity.disabled_by is not None]
-    assert len(disabled) == 11
     assert all(entity.disabled_by == "integration" for entity in disabled)
-    assert all("_connection_" in entity.unique_id for entity in disabled)
+    disabled_sensors = [entity for entity in disabled if entity.domain == "sensor"]
+    assert len(disabled_sensors) == 11
+    assert all("_connection_" in entity.unique_id for entity in disabled_sensors)
+    assert {entity.entity_id for entity in disabled if entity.domain != "sensor"} == {
+        "switch.nordvpn_arp_ignore",
+        "switch.nordvpn_auto_connect",
+        "switch.nordvpn_firewall",
+        "switch.nordvpn_kill_switch",
+        "switch.nordvpn_lan_discovery",
+        "switch.nordvpn_meshnet",
+        "switch.nordvpn_real_time_protection",
+        "switch.nordvpn_routing",
+        "select.nordvpn_auto_connect_city",
+        "select.nordvpn_auto_connect_country",
+        "select.nordvpn_auto_connect_group",
+    }
+    assert all(hass.states.get(entity.entity_id) is None for entity in disabled)
     enabled = [entity for entity in entities if entity.disabled_by is None]
     assert all(hass.states.get(entity.entity_id) is not None for entity in enabled)
     assert registry.async_get("sensor.nordvpn_connection").unique_id == (f"{entry.entry_id}_status")
