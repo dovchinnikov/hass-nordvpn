@@ -4,6 +4,42 @@ Control and monitor NordVPN on the Linux host running Home Assistant.
 
 This integration is not affiliated with or endorsed by Nord Security.
 
+## Installation
+
+Requires Home Assistant 2026.11.0 or newer and access to a NordVPN Linux daemon
+on the same host.
+
+### Home Assistant Marketplace
+
+1. Open [NordVPN in your Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=dovchinnikov&repository=hass-nordvpn&category=integration).
+   You can also go to **Settings → Marketplace → Add from link** and enter
+   `https://github.com/dovchinnikov/hass-nordvpn`.
+2. Connect GitHub if prompted. Marketplace installs from public GitHub
+   repositories.
+3. Open **NordVPN** in the Marketplace and select **Install**. Restart Home
+   Assistant if prompted.
+
+For a manual installation, copy the repository's `custom_components/nordvpn`
+directory into the `custom_components` directory in your Home Assistant
+configuration directory, then restart Home Assistant.
+
+### Configure NordVPN
+
+- Install the NordVPN Linux daemon on the same host as Home Assistant. Sign in
+  through NordVPN before connecting. See
+  [NordVPN's Linux sign-in instructions](https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions).
+- Give Home Assistant access to the daemon's Unix socket. The process needs
+  socket permissions and must map to host UID 0 or a host user in the `nordvpn`
+  group. See
+  [NordVPN's Linux socket permissions guide](https://support.nordvpn.com/hc/en-us/articles/20466091071505-Linux-error-Permission-denied-accessing-run-nordvpn-nordvpnd-sock).
+- For Home Assistant Container, bind-mount the socket's directory, for example
+  `/run/nordvpn:/run/nordvpn:ro`. Mounting the directory lets Home Assistant keep
+  accessing the socket if the daemon recreates it.
+
+Open **Settings → Devices & services → Add integration → NordVPN** and enter
+the socket path as seen by Home Assistant. The default is
+`/run/nordvpn/nordvpnd.sock`. You can change it later under **Reconfigure**.
+
 ## Features
 
 The entity IDs below are the defaults for a fresh setup.
@@ -100,23 +136,6 @@ the controls you need in entity settings.
 - Get recent destinations (`nordvpn.get_recent_destinations`) returns the
   daemon's recent connection destinations.
 - Get servers (`nordvpn.get_servers`) returns the server catalog.
-
-## Requirements and setup
-
-- Install the NordVPN Linux daemon on the same host as Home Assistant. Sign in
-  through NordVPN before connecting. See
-  [NordVPN's Linux sign-in instructions](https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions).
-- Give Home Assistant access to the daemon's Unix socket. The process needs
-  socket permissions and must map to host UID 0 or a host user in the `nordvpn`
-  group. See
-  [NordVPN's Linux socket permissions guide](https://support.nordvpn.com/hc/en-us/articles/20466091071505-Linux-error-Permission-denied-accessing-run-nordvpn-nordvpnd-sock).
-- For Home Assistant Container, bind-mount the socket's directory, for example
-  `/run/nordvpn:/run/nordvpn:ro`. Mounting the directory lets Home Assistant keep
-  accessing the socket if the daemon recreates it.
-
-After installation, open Settings → Devices & services → Add integration →
-NordVPN and enter the socket path as seen by Home Assistant. The default is
-`/run/nordvpn/nordvpnd.sock`. You can change it later under Reconfigure.
 
 ## Limitations
 

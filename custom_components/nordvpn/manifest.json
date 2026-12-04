@@ -1,9 +1,17 @@
 {
   "domain": "nordvpn",
   "name": "NordVPN",
+  "categories": [
+    "computers_network.routers_network",
+    "computers_network.monitoring"
+  ],
+  "codeowners": ["@dovchinnikov"],
   "config_flow": true,
+  "connectivity": ["host"],
+  "documentation": "https://github.com/dovchinnikov/hass-nordvpn#readme",
   "integration_type": "service",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/dovchinnikov/hass-nordvpn/issues",
   "requirements": [
     "grpcio==1.83.1",
     "protobuf==7.36.0"
