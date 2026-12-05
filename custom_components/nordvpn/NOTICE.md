@@ -21,3 +21,22 @@ attribution. Formatting may be adapted provided the author name and original
 repository URL remain intact.
 
 This integration is not affiliated with or endorsed by Nord Security.
+
+## NordVPN icons
+
+Copyright Nord Security and contributors.
+
+This material is licensed under GNU GPL version 3. The original
+[LICENSE.md](https://github.com/NordSecurity/nordvpn-linux/blob/a96e6978519f684fb4fd659a56d0e95018ce8bbe/LICENSE.md)
+is included as the [license](LICENSE).
+
+Both icons come from the
+[NordVPN Linux client 6.1.0](https://github.com/NordSecurity/nordvpn-linux/tree/a96e6978519f684fb4fd659a56d0e95018ce8bbe).
+
+- `brand/icon.png` was rendered at 256×256 from the upstream
+  [`gui/web/icons/icon.svg`](https://github.com/NordSecurity/nordvpn-linux/blob/a96e6978519f684fb4fd659a56d0e95018ce8bbe/gui/web/icons/icon.svg).
+- `brand/icon@2x.png` is an unchanged copy of the upstream
+  [`gui/web/icons/icon-512.png`](https://github.com/NordSecurity/nordvpn-linux/blob/a96e6978519f684fb4fd659a56d0e95018ce8bbe/gui/web/icons/icon-512.png).
+
+NordVPN's name and logo are trademarks of Nord Security. See its
+[trademark policy](https://nordsecurity.com/trademark-policy/).
