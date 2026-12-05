@@ -398,4 +398,11 @@ class NordVPNVersionEvent:
     """A version-health event requests a fresh daemon version reading."""
 
 
-type NordVPNUpdate = NordVPNStatus | NordVPNSettings | NordVPNLoginEvent | NordVPNAccountEvent | NordVPNVersionEvent
+@dataclass(frozen=True)
+class NordVPNServerListEvent:
+    """The daemon refreshed its server catalog."""
+
+
+type NordVPNUpdate = (
+    NordVPNStatus | NordVPNSettings | NordVPNLoginEvent | NordVPNAccountEvent | NordVPNVersionEvent | NordVPNServerListEvent
+)

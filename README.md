@@ -161,8 +161,6 @@ the controls you need in entity settings.
 - A direct Connect action that accepts a country, city, server, or server
   group.
 - Automation events for failed automatic reconnection after a pause.
-- The server list refreshes only when the integration loads, reconnects to
-  the daemon, or detects a VPN protocol change.
 - Meshnet peer devices and status, local Meshnet details, peer refresh and
   removal, nickname editing, network permissions, peer selection for routing,
   and enrollment through invitations.

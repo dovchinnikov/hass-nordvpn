@@ -84,7 +84,7 @@ class NordVPNCatalog:
         self._recommendation_revision = 0
 
     def queue_refresh(self) -> None:
-        """Refresh all destinations after setup or a protocol change."""
+        """Refresh the destination catalogs and the automatic recommendation."""
         self.queue_locations_refresh(countries=True)
         self._queue_servers_refresh()
         self.queue_recommendation_refresh()

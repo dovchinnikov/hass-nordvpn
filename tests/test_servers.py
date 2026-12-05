@@ -98,6 +98,43 @@ async def test_catalog_wire_responses(client, daemon):
         await client.async_get_servers()
 
 
+async def test_server_selector_refreshes_after_daemon_catalog_update(hass, daemon, wait_until):
+    entry = await setup(hass, daemon)
+    coordinator = entry.runtime_data
+    server_entity = "select.nordvpn_server"
+
+    try:
+        await wait_until(lambda: coordinator.data.location_catalog is not None)
+        await select(hass, "country", "United States")
+        await wait_until(lambda: hass.states.get(server_entity).attributes["options"] == ["Automatic", "us1", "us2"])
+        await select(hass, "server", "us1")
+        subscriptions = daemon.calls.count("SubscribeToStateChanges")
+        catalog_reads = daemon.calls.count("GetServers")
+
+        daemon.servers_by_protocol[daemon.protocol] = catalog(
+            country(
+                "US",
+                "United States",
+                **{
+                    "Salt Lake City": [
+                        server("us1", 1, pb.STANDARD_VPN_SERVERS),
+                        server("us3", 8, pb.STANDARD_VPN_SERVERS),
+                    ],
+                },
+            ),
+        )
+        daemon.publish(pb.AppState(update_event=pb.SERVERS_LIST_UPDATE))
+
+        await wait_until(lambda: hass.states.get(server_entity).attributes["options"] == ["Automatic", "us1", "us3"])
+        assert hass.states.get(server_entity).state == "us1"
+        assert entry.runtime_data is coordinator
+        assert daemon.calls.count("SubscribeToStateChanges") == subscriptions
+        assert daemon.calls.count("GetServers") == catalog_reads + 1
+        assert not daemon.connect_requests
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_server_reconnects_to_saved_tag_after_reload_and_external_changes(hass, daemon, wait_until):
     entry = await setup(hass, daemon)
     server_entity = "select.nordvpn_server"

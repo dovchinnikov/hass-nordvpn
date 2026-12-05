@@ -21,6 +21,7 @@ from ._daemon_models import (
     NordVPNRecommendedLocation,
     NordVPNServer,
     NordVPNServerGroup,
+    NordVPNServerListEvent,
     NordVPNSetting,
     NordVPNSettings,
     NordVPNStatus,
@@ -626,6 +627,8 @@ class NordVPNClient:
             return NordVPNStatus.from_proto(event.connection_status)
         if kind == "settings_change":
             return NordVPNSettings.from_proto(event.settings_change)
+        if kind == "update_event" and event.update_event == pb.SERVERS_LIST_UPDATE:
+            return NordVPNServerListEvent()
         if kind == "login_event" and event.login_event.type in {pb.LOGIN, pb.LOGOUT}:
             return NordVPNLoginEvent(event.login_event.type == pb.LOGIN)
         if kind == "account_modification":

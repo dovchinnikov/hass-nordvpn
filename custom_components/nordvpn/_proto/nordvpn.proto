@@ -260,12 +260,17 @@ message VersionHealthStatus { int32 status_code = 1; }
 enum AppStateError {
   FAILED_TO_GET_UID = 0;
 }
+enum UpdateEvent {
+  SERVERS_LIST_UPDATE = 0;
+  RECENTS_LIST_UPDATE = 1;
+}
 message AppState {
   oneof state {
     AppStateError error = 1;
     StatusResponse connection_status = 2;
     LoginEvent login_event = 3;
     Settings settings_change = 4;
+    UpdateEvent update_event = 5;
     AccountModification account_modification = 6;
     VersionHealthStatus version_health = 7;
   }

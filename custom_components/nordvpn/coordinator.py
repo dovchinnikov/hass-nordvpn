@@ -25,6 +25,7 @@ from ._daemon_models import (
     NordVPNRecommendedLocation,
     NordVPNServer,
     NordVPNServerGroup,
+    NordVPNServerListEvent,
     NordVPNSetting,
     NordVPNSettings,
     NordVPNStatus,
@@ -453,6 +454,9 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
             try:
                 async with aclosing(updates):
                     async for update in updates:
+                        if isinstance(update, NordVPNServerListEvent):
+                            self._catalog.queue_refresh()
+                            continue
                         if self._async_handle_diagnostic_event(update):
                             continue
                         snapshot = refresh_settings
