@@ -61,8 +61,9 @@ The entity IDs below are the defaults for a fresh setup.
 - Specialty server (`select.nordvpn_specialty_server`) supports Double VPN,
   Onion over VPN, Dedicated IP, Dedicated Server, and Obfuscated.
 
-Destination changes switch the tunnel immediately while connected. While
-disconnected, connecting, or paused, changes are saved for the next connection.
+Home Assistant stores the destination locally and sends it only as a `Connect`
+argument. While connected, changing it calls `Connect` immediately and the
+daemon switches tunnels.
 
 When NordVPN has a compatible Dedicated IP assignment for your account, choose
 Dedicated IP under Specialty server to see your assignments in Server. With
@@ -112,6 +113,9 @@ connected and is configurable in the integration options.
 - Encrypted Client Hello (ECH) for NordWhisper (`switch.nordvpn_ech`)
 - Analytics consent (`switch.nordvpn_analytics_consent`)
 
+The NordVPN daemon applies protocol, post-quantum VPN, and ECH changes on the next
+VPN connection, whether set in Home Assistant or the CLI.
+
 #### Entities disabled by default
 
 The disabled controls can affect networking for the whole host. Enable
@@ -156,8 +160,6 @@ the controls you need in entity settings.
 
 ### Future development
 
-- Automatic reconnection after changing the VPN protocol. Reconnect manually
-  to apply the change to an active tunnel.
 - A direct Connect action that accepts a country, city, server, or server
   group.
 - Automation events for failed automatic reconnection after a pause.
