@@ -1,0 +1,49 @@
+name: Package release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-asset-${{ github.event.release.id }}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build nordvpn.zip from the release commit
+        run: |
+          jq -e '.zip_release == true and .filename == "nordvpn.zip"' hacs.json >/dev/null
+          git archive --format=zip --output="$RUNNER_TEMP/nordvpn.zip" HEAD:custom_components/nordvpn
+          unzip -tq "$RUNNER_TEMP/nordvpn.zip"
+
+      - name: Attach nordvpn.zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          asset=$(gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" \
+            --jq '.[] | select(.name == "nordvpn.zip") | [.id, .state] | @tsv')
+          read -r asset_id asset_state <<< "$asset"
+
+          case "$asset_state" in
+            uploaded)
+              echo "nordvpn.zip is already attached."
+              exit 0
+              ;;
+            starter)
+              # GitHub can leave an empty asset after an upload fails.
+              gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset_id"
+              ;;
+          esac
+
+          gh release upload -- "$RELEASE_TAG" "$RUNNER_TEMP/nordvpn.zip"
