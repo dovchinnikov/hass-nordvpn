@@ -59,11 +59,11 @@ async def test_every_enabled_entity_is_unavailable_during_daemon_loss(hass, daem
         assert "description" in control.state_info["unrecorded_attributes"]
     devices = dr.async_get(hass)
     device = devices.async_get_device_by_identifier(("nordvpn", entry.entry_id), entry.entry_id)
-    await wait_until(lambda: devices.async_get(device.id).sw_version == "6.1.0")
+    await wait_until(lambda: devices.async_get(device.id).sw_version == "6.2.0")
     daemon.subscription_error = grpc.StatusCode.UNAVAILABLE
     daemon.publish(grpc.StatusCode.UNAVAILABLE)
     await wait_until(lambda: all(hass.states.get(e).state == "unavailable" for e in entity_ids))
-    assert devices.async_get(device.id).sw_version == "6.1.0"
+    assert devices.async_get(device.id).sw_version == "6.2.0"
     assert hass.states.get("binary_sensor.nordvpn_daemon_availability") is None
     daemon.auto_connect_destination = {
         "country": "United States",

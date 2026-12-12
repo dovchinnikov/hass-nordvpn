@@ -80,7 +80,7 @@ async def test_optional_sensors_and_status_attributes(hass, entry, client, conne
     assert sensors["connection_uptime"].device_class == "duration"
     assert sensors["connection_uptime"].state_class is None
     assert sensors["connection_post_quantum"].options == ["enabled", "disabled"]
-    assert len({frozenset(sensor.device_info["identifiers"]) for sensor in sensors.values()}) == 1
+    assert len({frozenset(sensor.device_info.identifiers) for sensor in sensors.values()}) == 1
     await coordinator.async_shutdown()
 
 

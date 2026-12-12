@@ -40,7 +40,7 @@ async def test_protocol_snapshot_and_metadata(hass, entry, client, daemon, optio
     assert select.entity_category == EntityCategory.CONFIG
     assert select.icon == "mdi:tune-variant"
     assert select.unique_id == f"{entry.entry_id}_protocol"
-    assert select.device_info["identifiers"] == {("nordvpn", entry.entry_id)}
+    assert select.device_info.identifiers == {("nordvpn", entry.entry_id)}
     assert coordinator.update_interval is None
     assert "SetVPNProtocol" not in daemon.calls
     await coordinator.async_shutdown()

@@ -37,8 +37,8 @@ async def test_initial_diagnostics_and_metadata(hass, entry, client, daemon, wai
         "dedicated_ip_status": "inactive",
         "dedicated_server_status": "inactive",
     }
-    assert version is not None and version.version == "6.1.0"
-    assert version.update_available
+    assert version is not None and version.version == "6.2.0"
+    assert not version.update_available
     assert coordinator.subscription_available and coordinator.last_update_success
     assert login.available and version is not None
     assert login.entity_category == "diagnostic"
@@ -115,12 +115,13 @@ async def test_subscription_event_refreshes_account_attributes(hass, entry, clie
 
 
 async def test_version_event_refreshes_version_without_polling(hass, entry, client, daemon, wait_until):
+    daemon.version_code = 3015
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
-    daemon.version_minor = 2
+    daemon.version_patch = 1
     daemon.version_code = 1000
     daemon.push_version()
-    await wait_until(lambda: coordinator.data.version.version == "6.2.0")
+    await wait_until(lambda: coordinator.data.version.version == "6.2.1")
     assert coordinator.data.version.update_available is False
     reads = list(daemon.calls)
     for _ in range(3):
@@ -142,12 +143,12 @@ async def test_daemon_loss_marks_entities_unavailable_and_recovers(hass, entry, 
     await wait_until(lambda: not coordinator.last_update_success)
     assert not coordinator.subscription_available
     assert not login.available
-    daemon.version_minor = 2
+    daemon.version_patch = 1
     daemon.logged_in = False
     daemon.subscription_error = None
     await wait_until(lambda: coordinator.subscription_available and coordinator.last_update_success)
     await wait_until(
-        lambda: coordinator.data.logged_in is False and coordinator.data.version is not None and coordinator.data.version.version == "6.2.0"
+        lambda: coordinator.data.logged_in is False and coordinator.data.version is not None and coordinator.data.version.version == "6.2.1"
     )
     assert login.extra_state_attributes == {}
     assert coordinator.data.version is not None
@@ -230,7 +231,7 @@ async def test_rejected_account_result(client, daemon, code):
 async def test_version_metadata_and_rejected_responses(client, daemon):
     daemon.version_code = 1000
     daemon.version_metadata = "build.123"
-    assert (await client.async_get_version()).version == "6.1.0+build.123"
+    assert (await client.async_get_version()).version == "6.2.0+build.123"
     daemon.version_code = 9999
     with pytest.raises(NordVPNConnectionError, match="application code 9999"):
         await client.async_get_version()

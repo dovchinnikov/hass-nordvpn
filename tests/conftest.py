@@ -43,7 +43,7 @@ _AUTO_CONNECT_GROUPS = {
 
 @dataclass
 class FakeDaemon:
-    """Serve read-only snapshots, command RPCs and pushed events."""
+    """Simulate a configured NordVPN 6.2.0 daemon for the integration's RPCs."""
 
     socket_path: str
     state: int = pb.DISCONNECTED
@@ -124,9 +124,9 @@ class FakeDaemon:
     login_error: grpc.StatusCode | None = None
     version_error: grpc.StatusCode | None = None
     version_delay: float = 0
-    version_code: int = 3015
+    version_code: int = 1000
     version_major: int = 6
-    version_minor: int = 1
+    version_minor: int = 2
     version_patch: int = 0
     version_metadata: str = ""
     settings_code: int = 1000

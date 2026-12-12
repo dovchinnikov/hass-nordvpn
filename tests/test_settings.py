@@ -59,7 +59,7 @@ async def test_setting_commands_use_correct_wire_and_pushed_state(
     assert switch.is_on is not enabled
     assert switch.entity_category == EntityCategory.CONFIG
     assert switch.unique_id == f"{entry.entry_id}_{setting}"
-    assert switch.device_info["identifiers"] == {("nordvpn", entry.entry_id)}
+    assert switch.device_info.identifiers == {("nordvpn", entry.entry_id)}
     assert switch.icon
     if enabled:
         await switch.async_turn_on()
