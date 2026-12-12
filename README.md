@@ -155,8 +155,8 @@ the controls you need in entity settings.
   Press. The icon shows which action comes next.
 - Switch and selector descriptions are stored in the `description` entity
   attribute. The default controls do not display them. Administrators can
-  find them in More info → ⋮ → Details → Attributes. Custom dashboard cards
-  can display the attribute alongside the controls.
+  find them in More info → ⋮ → Details → Attributes. Dashboard cards can
+  display the attribute alongside the controls.
 
 ### Future development
 
