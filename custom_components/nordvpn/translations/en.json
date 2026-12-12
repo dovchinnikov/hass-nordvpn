@@ -333,9 +333,38 @@
     },
     "catalog_unavailable": {
       "message": "The NordVPN server catalog is unavailable."
+    },
+    "connect_destination_conflict": {
+      "message": "Choose either a destination string or the separate country, city, and server fields."
     }
   },
   "services": {
+    "connect": {
+      "name": "Connect",
+      "description": "Connect to a destination for this session. The saved selectors and auto-connect settings stay the same.",
+      "fields": {
+        "config_entry_id": {
+          "name": "NordVPN integration",
+          "description": "Choose the NordVPN daemon to connect through."
+        },
+        "country": {
+          "name": "Country",
+          "description": "Choose a country or enter a country code. Leave all destination fields and Server group empty for Quick Connect."
+        },
+        "city": {
+          "name": "City",
+          "description": "Choose a city. Add its country to distinguish cities with the same name."
+        },
+        "server": {
+          "name": "Server",
+          "description": "Choose an exact server or enter its tag. Country and City are ignored when a server is chosen."
+        },
+        "group": {
+          "name": "Server group",
+          "description": "Choose a predefined group or enter a value you would pass to --group in the NordVPN CLI. Available groups depend on your NordVPN settings."
+        }
+      }
+    },
     "get_recommended_location": {
       "name": "Get recommended location",
       "description": "Read the daemon's global Automatic destination for the configured protocol.",

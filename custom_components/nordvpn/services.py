@@ -1,11 +1,15 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""Read-only Home Assistant actions for daemon discovery."""
+"""Home Assistant actions for connecting to and querying the daemon."""
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import asdict, replace
+from pathlib import Path
+from typing import Any
 
 import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.core import (
     HomeAssistant,
@@ -14,15 +18,19 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
+from homeassistant.util.hass_dict import HassKey
+from homeassistant.util.yaml import load_yaml_dict
 
-from ._catalog import NordVPNLocations
+from ._catalog import NordVPNLocations, NordVPNServers
 from ._daemon_models import (
     NordVPNLocation,
     NordVPNRecentDestination,
+    NordVPNServer,
     NordVPNServerGroup,
+    daemon_location_tag,
 )
 from ._transport import NordVPNClient, NordVPNError
 from .const import DOMAIN
@@ -31,6 +39,19 @@ from .coordinator import NordVPNCoordinator, NordVPNData
 _ENTRY_FIELDS = {
     vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
 }
+
+_CONNECT_LOCATION = vol.All(str, daemon_location_tag, vol.Length(min=1))
+
+_CONNECT_SCHEMA = vol.Schema(
+    {
+        **_ENTRY_FIELDS,
+        vol.Optional("country"): _CONNECT_LOCATION,
+        vol.Optional("city"): _CONNECT_LOCATION,
+        vol.Optional("server"): vol.All(str, str.strip, vol.Length(min=1)),
+        vol.Optional("group"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("destination"): str,
+    }
+)
 
 _RECENT_LIMIT = 10
 
@@ -148,9 +169,108 @@ def _recent_response_row(
     return response
 
 
-@callback
-def async_setup_services(hass: HomeAssistant) -> None:
-    """Register daemon-level lookups with native HA response data."""
+def _listed_servers(entries: tuple[NordVPNServer, ...], assigned_ids: set[int] | frozenset[int]) -> Iterator[NordVPNServer]:
+    return (server for server in entries if NordVPNServerGroup.DEDICATED_IP not in server.groups or server.server_id in assigned_ids)
+
+
+class NordVPNConnectAction:
+    """Publish the loaded daemons' destination catalogs in the action form."""
+
+    def __init__(self, hass: HomeAssistant, fields: dict[str, Any]) -> None:
+        self._hass = hass
+        self._fields = fields
+        self._coordinators: dict[str, NordVPNCoordinator] = {}
+        self._catalogs: list[tuple[NordVPNLocations | None, NordVPNServers | None, frozenset[int]]] = []
+        self._options: dict[str, list[str] | list[dict[str, str]]] = {field: [] for field in ("country", "city", "server")}
+        self._async_register()
+
+    @callback
+    def async_track_entry(self, entry: ConfigEntry, coordinator: NordVPNCoordinator) -> None:
+        """Refresh choices when this entry's catalogs or assignments change."""
+        self._coordinators[entry.entry_id] = coordinator
+        remove_listener = coordinator.async_add_listener(self._async_update_options)
+
+        @callback
+        def async_untrack_entry() -> None:
+            remove_listener()
+            del self._coordinators[entry.entry_id]
+            self._async_update_options()
+
+        entry.async_on_unload(async_untrack_entry)
+        self._async_update_options()
+
+    @callback
+    def _async_update_options(self) -> None:
+        catalogs = []
+        for coordinator in self._coordinators.values():
+            if coordinator.subscription_available:
+                data = coordinator.data
+                assigned_ids = data.account.dedicated_ip_server_ids if data.account else frozenset()
+                catalogs.append((data.location_catalog, data.server_catalog, assigned_ids))
+        if catalogs == self._catalogs:
+            return
+        self._catalogs = catalogs
+
+        countries: set[str] = set()
+        cities: set[str] = set()
+        servers: dict[str, str] = {}
+        for locations, catalog, assigned_ids in catalogs:
+            if locations is not None:
+                countries.update(country.name for country in locations.countries)
+                cities.update(city.name for country_cities in locations.city_lists.values() for city in country_cities)
+            if catalog is None or catalog.entries is None:
+                continue
+            for server in _listed_servers(catalog.entries, assigned_ids):
+                if locations is None and server.country:
+                    countries.add(server.country)
+                if server.city:
+                    cities.add(server.city)
+                location = ", ".join(filter(None, (server.city, server.country)))
+                servers[server.tag] = f"{server.tag} ({location})" if location else server.tag
+
+        options: dict[str, list[str] | list[dict[str, str]]] = {
+            "country": sorted(countries, key=str.casefold),
+            "city": sorted(cities, key=str.casefold),
+            "server": [{"value": tag, "label": label} for tag, label in sorted(servers.items())],
+        }
+        if options != self._options:
+            self._options = options
+            self._async_register()
+
+    @callback
+    def _async_register(self) -> None:
+        fields = self._fields.copy()
+        for field, options in self._options.items():
+            config = fields[field]["selector"]["select"] | {"options": options}
+            fields[field] = fields[field] | {"selector": {"select": config}}
+        service.async_set_service_schema(self._hass, DOMAIN, "connect", {"fields": fields})
+        # A registration event tells existing HA frontends to reload action metadata.
+        self._hass.services.async_register(DOMAIN, "connect", self._async_connect, schema=_CONNECT_SCHEMA)
+
+    async def _async_connect(self, call: ServiceCall) -> None:
+        entry = service.async_get_config_entry(self._hass, DOMAIN, call.data[ATTR_CONFIG_ENTRY_ID])
+        country = call.data.get("country")
+        city = call.data.get("city")
+        server = call.data.get("server")
+        if "destination" in call.data:
+            if country or city or server:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="connect_destination_conflict")
+            # Keep existing YAML calls to the preview action working.
+            tag = call.data["destination"].lower()
+        elif server:
+            tag = server.lower()
+        else:
+            tag = " ".join(filter(None, (country, city)))
+        await entry.runtime_data.async_connect_to(tag, call.data.get("group", "").lower())
+
+
+CONNECT_ACTION: HassKey[NordVPNConnectAction] = HassKey("nordvpn_connect_action")
+
+
+async def async_setup_services(hass: HomeAssistant) -> None:
+    """Register connection and discovery actions."""
+    descriptions = await hass.async_add_executor_job(load_yaml_dict, str(Path(__file__).with_name("services.yaml")))
+    hass.data[CONNECT_ACTION] = NordVPNConnectAction(hass, descriptions["connect"]["fields"])
 
     def coordinator(call: ServiceCall) -> NordVPNCoordinator:
         entry = service.async_get_config_entry(hass, DOMAIN, call.data[ATTR_CONFIG_ENTRY_ID])
@@ -223,10 +343,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "city": server.city,
                 "groups": sorted(server.groups),
             }
-            for server in catalog.entries
-            if server.matches_location(country, city)
-            and (group is None or group in server.groups)
-            and (NordVPNServerGroup.DEDICATED_IP not in server.groups or server.server_id in assigned_ids)
+            for server in _listed_servers(catalog.entries, assigned_ids)
+            if server.matches_location(country, city) and (group is None or group in server.groups)
         ]
         return {
             "protocol": catalog.protocol,

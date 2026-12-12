@@ -12,10 +12,13 @@ from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.service import async_get_all_descriptions
 
+from custom_components.nordvpn._daemon_models import NordVPNServerGroup
 from custom_components.nordvpn._proto import nordvpn_pb2 as pb
 from custom_components.nordvpn.const import DOMAIN
 
 COUNTRY = "select.nordvpn_country"
+
+CONNECT = "connect"
 
 RECOMMENDED = "get_recommended_location"
 
@@ -476,3 +479,93 @@ async def test_discovery_actions_empty_errors_and_native_target_validation(hass,
     assert await hass.config_entries.async_unload(discovery_entry.entry_id)
     with pytest.raises(ServiceValidationError):
         await lookup(hass, discovery_entry, RECOMMENDED)
+
+
+async def test_connect_uses_cli_destinations_without_saving_them(hass, discovery_entry, daemon, wait_until):
+    await wait_until(lambda: hass.states.get(COUNTRY).state == "Automatic")
+    await select(hass, COUNTRY, "Germany")
+    saved_options = dict(discovery_entry.options)
+    target = {ATTR_CONFIG_ENTRY_ID: discovery_entry.entry_id}
+    for data, tag, group in (
+        ({}, "", ""),
+        ({"country": "United States"}, "united_states", ""),
+        ({"country": "UK"}, "uk", ""),
+        ({"city": "New York"}, "new_york", ""),
+        ({"destination": "Hungary Budapest"}, "hungary budapest", ""),
+        ({"server": "NL125"}, "nl125", ""),
+        ({"destination": "Onion_Over_VPN"}, "onion_over_vpn", ""),
+        ({"group": "Standard VPN Servers"}, "", "standard vpn servers"),
+        ({"country": "NL", "city": "Amsterdam", "group": "DOUBLE_VPN"}, "nl amsterdam", "double_vpn"),
+        ({"country": "US", "city": "New York", "server": "NL124", "group": "Dedicated_IP"}, "nl124", "dedicated_ip"),
+    ):
+        await hass.services.async_call(DOMAIN, CONNECT, {**target, **data}, blocking=True)
+        assert daemon.connect_requests[-1] == tag
+        assert daemon.connect_groups[-1] == group
+    assert discovery_entry.options == saved_options
+    assert hass.states.get(COUNTRY).state == "Germany"
+    assert not daemon.setting_requests
+
+    descriptions = await async_get_all_descriptions(hass)
+    fields = descriptions[DOMAIN][CONNECT]["fields"]
+    assert fields[ATTR_CONFIG_ENTRY_ID]["selector"]["config_entry"]["integration"] == DOMAIN
+    assert set(fields) == {ATTR_CONFIG_ENTRY_ID, "country", "city", "server", "group"}
+    assert all(fields[field]["selector"]["select"]["custom_value"] for field in ("country", "city", "server"))
+    group_selector = fields["group"]["selector"]["select"]
+    assert group_selector["custom_value"] is True
+    assert set(group_selector["options"]) == set(NordVPNServerGroup)
+
+
+async def test_connect_selectors_follow_catalog_refresh_and_unload(hass, discovery_entry, daemon, wait_until):
+    instance = discovery_entry.runtime_data
+    await wait_until(lambda: instance.data.location_catalog is not None and instance.data.server_catalog is not None)
+
+    async def options():
+        descriptions = await async_get_all_descriptions(hass)
+        fields = descriptions[DOMAIN][CONNECT]["fields"]
+        return {field: fields[field]["selector"]["select"]["options"] for field in ("country", "city", "server")}
+
+    assert await options() == {
+        "country": ["Germany", "Netherlands", "United States"],
+        "city": ["Amsterdam"],
+        "server": [
+            {"value": "nl123", "label": "nl123 (Amsterdam, Netherlands)"},
+            {"value": "nl125", "label": "nl125 (Amsterdam, Netherlands)"},
+        ],
+    }
+    daemon.account_details.update(dedicated_ip_status=1000, dedicated_ip_services=[pb.DedicatedIPService(server_ids=[2])])
+    daemon.push_account()
+    await wait_until(lambda: bool(instance.data.dedicated_ip_servers))
+    assert {server["value"] for server in (await options())["server"]} == {"nl123", "nl124", "nl125"}
+
+    daemon.country_names = ["Germany"]
+    daemon.push_settings(pb.VPN_PROTOCOL_OPENVPN_UDP)
+    await wait_until(lambda: instance.data.location_catalog is not None and instance.data.location_catalog.protocol == "OpenVPN (UDP)")
+    assert await options() == {"country": ["Germany"], "city": [], "server": []}
+
+    assert await hass.config_entries.async_unload(discovery_entry.entry_id)
+    assert await options() == {"country": [], "city": [], "server": []}
+
+
+@pytest.mark.parametrize(
+    ("data", "error"),
+    [
+        ({"destination": ["NL", "Amsterdam"]}, vol.Invalid),
+        ({"country": "   "}, vol.Invalid),
+        ({"destination": "NL", "city": "Amsterdam"}, ServiceValidationError),
+        ({"group": ""}, vol.Invalid),
+        ({ATTR_CONFIG_ENTRY_ID: "unknown"}, ServiceValidationError),
+    ],
+)
+async def test_connect_rejects_invalid_destinations(hass, discovery_entry, daemon, data, error):
+    target = {ATTR_CONFIG_ENTRY_ID: discovery_entry.entry_id, **data}
+    with pytest.raises(error):
+        await hass.services.async_call(DOMAIN, CONNECT, target, blocking=True)
+    assert not daemon.connect_requests
+
+
+async def test_connect_defers_group_validation_to_daemon(hass, discovery_entry, daemon):
+    daemon.command_error = grpc.StatusCode.UNAVAILABLE
+    target = {ATTR_CONFIG_ENTRY_ID: discovery_entry.entry_id, "group": "unknown_group"}
+    with pytest.raises(HomeAssistantError, match="UNAVAILABLE"):
+        await hass.services.async_call(DOMAIN, CONNECT, target, blocking=True)
+    assert daemon.connect_groups == ["unknown_group"]

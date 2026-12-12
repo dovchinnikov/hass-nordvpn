@@ -1,3 +1,42 @@
+connect:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: nordvpn
+    country:
+      example: Netherlands
+      selector:
+        select:
+          custom_value: true
+          options: []
+    city:
+      example: Amsterdam
+      selector:
+        select:
+          custom_value: true
+          options: []
+    server:
+      example: nl123
+      selector:
+        select:
+          custom_value: true
+          options: []
+    group:
+      example: double_vpn
+      selector:
+        select:
+          translation_key: discovery_group
+          custom_value: true
+          options:
+            - double_vpn
+            - onion_over_vpn
+            - dedicated_ip
+            - dedicated_server
+            - obfuscated
+            - standard_vpn_servers
+
 get_recommended_location:
   fields:
     config_entry_id:

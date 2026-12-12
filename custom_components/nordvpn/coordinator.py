@@ -546,6 +546,18 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
         tag, group = self._server_target(self.data.selected_server, self.data.selected_group)
         await self.client.async_set_connected(True, server_tag=tag, server_group=group)
 
+    async def async_connect_to(self, tag: str, group: str) -> None:
+        """Connect to an action destination without updating saved preferences."""
+        async with self._command_lock:
+            try:
+                await self.client.async_set_connected(True, server_tag=tag, server_group=group)
+            except NordVPNError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="command_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+
     async def async_toggle_pause(self) -> None:
         """Pause while connected or connect early while paused; follow pushed state."""
         async with self._command_lock:

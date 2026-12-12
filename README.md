@@ -140,6 +140,36 @@ the controls you need in entity settings.
 - Get recent destinations (`nordvpn.get_recent_destinations`) returns the
   daemon's recent connection destinations.
 - Get servers (`nordvpn.get_servers`) returns the server catalog.
+- Connect (`nordvpn.connect`) connects to a country, city, exact server, or
+  server group for the current session. It also switches tunnels while
+  connected. Your saved destination selectors and auto-connect settings stay
+  the same.
+
+The optional country, city, and server dropdowns are populated from the daemon
+catalogs. They share the choices from loaded entries and accept typed values.
+
+- `country` takes a country name or code.
+- `city` takes a city name. Add `country` to distinguish cities with the same name.
+- `server` takes an exact server tag. `country` and `city` are ignored when a
+  server is chosen.
+- `group` offers NordVPN's predefined groups in a dropdown. It also accepts the
+  group name you would pass to `--group` or `-g`. Use it on its own or with a
+  destination supported by that group. Use `nordvpn groups` to see the groups
+  available with your current settings.
+
+In YAML, `destination` is an alternative to the `country`, `city`, and `server`
+fields. It accepts the same destination string as `nordvpn connect`.
+[NordVPN Linux CLI source](https://github.com/NordSecurity/nordvpn-linux/blob/6.2.0/cli/cli_connect.go)
+
+For Quick Connect, omit the destination fields and `group`.
+
+```yaml
+action: nordvpn.connect
+data:
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
+  country: NL
+  city: Amsterdam
+```
 
 ## Limitations
 
@@ -160,8 +190,6 @@ the controls you need in entity settings.
 
 ### Future development
 
-- A direct Connect action that accepts a country, city, server, or server
-  group.
 - Automation events for failed automatic reconnection after a pause.
 - Meshnet peer devices and status, local Meshnet details, peer refresh and
   removal, nickname editing, network permissions, peer selection for routing,

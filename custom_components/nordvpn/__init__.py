@@ -12,7 +12,7 @@ from homeassistant.helpers.typing import ConfigType
 from ._transport import NordVPNClient
 from .const import CONF_SOCKET_PATH, DOMAIN
 from .coordinator import NordVPNCoordinator
-from .services import async_setup_services
+from .services import CONNECT_ACTION, async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -28,8 +28,8 @@ type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register discovery actions for NordVPN daemon entries."""
-    async_setup_services(hass)
+    """Register actions for NordVPN daemon entries."""
+    await async_setup_services(hass)
     return True
 
 
@@ -45,6 +45,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NordVPNConfigEntry) -> b
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if (connect_action := hass.data.get(CONNECT_ACTION)) is not None:
+            connect_action.async_track_entry(entry, coordinator)
         coordinator.async_update_device_version()
     except BaseException:
         await coordinator.async_shutdown()
