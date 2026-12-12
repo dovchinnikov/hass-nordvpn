@@ -36,6 +36,18 @@
         "name": "Pause"
       }
     },
+    "event": {
+      "pause": {
+        "name": "Pause",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "reconnect_failed": "Automatic reconnection failed"
+            }
+          }
+        }
+      }
+    },
     "switch": {
       "connection": {
         "name": "Connection"

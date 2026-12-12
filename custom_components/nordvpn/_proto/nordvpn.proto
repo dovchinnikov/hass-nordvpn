@@ -264,6 +264,8 @@ enum UpdateEvent {
   SERVERS_LIST_UPDATE = 0;
   RECENTS_LIST_UPDATE = 1;
 }
+enum PauseEventType { RECONNECT_FAILED = 0; }
+message PauseEvent { PauseEventType type = 1; }
 message AppState {
   oneof state {
     AppStateError error = 1;
@@ -273,5 +275,6 @@ message AppState {
     UpdateEvent update_event = 5;
     AccountModification account_modification = 6;
     VersionHealthStatus version_health = 7;
+    PauseEvent pause_event = 8;
   }
 }

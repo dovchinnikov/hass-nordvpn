@@ -4,6 +4,8 @@
 
 DOMAIN = "nordvpn"
 
+SIGNAL_RECONNECT_FAILED = "nordvpn_reconnect_failed_{}"
+
 AUTOMATIC_LOCATION = "Automatic"
 
 AUTOMATIC_SERVER_GROUP = "automatic"

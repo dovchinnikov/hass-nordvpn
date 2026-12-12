@@ -19,6 +19,7 @@ from ._daemon_models import (
     NordVPNLoginEvent,
     NordVPNRecentDestination,
     NordVPNRecommendedLocation,
+    NordVPNReconnectFailed,
     NordVPNServer,
     NordVPNServerGroup,
     NordVPNServerListEvent,
@@ -636,6 +637,8 @@ class NordVPNClient:
             return NordVPNAccountEvent(expiry.subscription_expires_at if expiry.HasField("subscription_expires_at") else None)
         if kind == "version_health":
             return NordVPNVersionEvent()
+        if kind == "pause_event" and event.pause_event.type == pb.RECONNECT_FAILED:
+            return NordVPNReconnectFailed()
         return None
 
     async def async_pause(self, seconds: int) -> None:

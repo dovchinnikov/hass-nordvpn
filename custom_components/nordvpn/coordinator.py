@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from ._catalog import NordVPNCatalog, NordVPNLocations, NordVPNServers
@@ -23,6 +24,7 @@ from ._daemon_models import (
     NordVPNAccountEvent,
     NordVPNLoginEvent,
     NordVPNRecommendedLocation,
+    NordVPNReconnectFailed,
     NordVPNServer,
     NordVPNServerGroup,
     NordVPNServerListEvent,
@@ -46,6 +48,7 @@ from .const import (
     DEFAULT_PAUSE_TIMEOUT,
     DOMAIN,
     PAUSE_TIMEOUT_OPTIONS,
+    SIGNAL_RECONNECT_FAILED,
 )
 from .monitoring import NordVPNMeasurements, NordVPNMonitoringCoordinator
 
@@ -454,6 +457,9 @@ class NordVPNCoordinator(DataUpdateCoordinator[NordVPNData]):
             try:
                 async with aclosing(updates):
                     async for update in updates:
+                        if isinstance(update, NordVPNReconnectFailed):
+                            async_dispatcher_send(self.hass, SIGNAL_RECONNECT_FAILED.format(self._entry.entry_id))
+                            continue
                         if isinstance(update, NordVPNServerListEvent):
                             self._catalog.queue_refresh()
                             continue

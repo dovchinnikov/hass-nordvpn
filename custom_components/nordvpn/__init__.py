@@ -22,6 +22,7 @@ PLATFORMS = (
     Platform.SWITCH,
     Platform.SELECT,
     Platform.BUTTON,
+    Platform.EVENT,
 )
 
 type NordVPNConfigEntry = ConfigEntry[NordVPNCoordinator]

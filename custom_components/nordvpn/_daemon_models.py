@@ -403,6 +403,17 @@ class NordVPNServerListEvent:
     """The daemon refreshed its server catalog."""
 
 
+@dataclass(frozen=True)
+class NordVPNReconnectFailed:
+    """The daemon failed to reconnect automatically after a pause."""
+
+
 type NordVPNUpdate = (
-    NordVPNStatus | NordVPNSettings | NordVPNLoginEvent | NordVPNAccountEvent | NordVPNVersionEvent | NordVPNServerListEvent
+    NordVPNStatus
+    | NordVPNSettings
+    | NordVPNLoginEvent
+    | NordVPNAccountEvent
+    | NordVPNVersionEvent
+    | NordVPNServerListEvent
+    | NordVPNReconnectFailed
 )

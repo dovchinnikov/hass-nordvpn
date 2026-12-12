@@ -3,12 +3,13 @@
 """Native pause RPC, saved timeout and HA button/select behavior."""
 
 import asyncio
+import logging
 
 import grpc
 import pytest
 from homeassistant import config_entries
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry
+from homeassistant.helpers import entity_registry, trigger
 
 from custom_components.nordvpn import _transport
 from custom_components.nordvpn._proto import nordvpn_pb2 as pb
@@ -21,6 +22,57 @@ from custom_components.nordvpn.const import PAUSE_TIMEOUT_OPTIONS
 from custom_components.nordvpn.coordinator import NordVPNCoordinator
 from custom_components.nordvpn.select import NordVPNPauseTimeoutSelect
 from custom_components.nordvpn.switch import NordVPNConnectionSwitch
+
+
+async def test_automatic_reconnect_failure_triggers_automation(hass, daemon, wait_until):
+    await trigger.async_setup(hass)
+    daemon.state = pb.PAUSED
+    result = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": config_entries.SOURCE_USER},
+        data={"socket_path": daemon.socket_path},
+    )
+    entry = result["result"]
+    await hass.async_block_till_done()
+    event_id = "event.nordvpn_pause"
+    assert hass.states.get(event_id).state == "unknown"
+    received = []
+
+    async def record(variables, context):
+        received.append(variables["trigger"]["to_state"])
+
+    remove_trigger = await trigger.async_initialize_triggers(
+        hass,
+        [
+            {
+                "platform": "event.received",
+                "target": {"entity_id": event_id},
+                "options": {"event_type": ["reconnect_failed"]},
+            },
+        ],
+        record,
+        "automation",
+        "NordVPN reconnect failed",
+        logging.getLogger(__name__).log,
+    )
+    assert remove_trigger is not None
+    try:
+        daemon.publish(pb.AppState(pause_event=pb.PauseEvent(type=123)))
+        daemon.push_state(pb.DISCONNECTED)
+        await wait_until(lambda: hass.states.get("sensor.nordvpn_connection").state == "disconnected")
+        assert hass.states.get(event_id).state == "unknown"
+        assert not received
+
+        # Upstream AppState field 8 contains an empty message for the zero enum value.
+        failure = pb.AppState.FromString(b"\x42\x00")
+        daemon.publish(failure)
+        daemon.publish(failure)
+        await wait_until(lambda: len(received) == 2)
+        assert all(state.attributes["event_type"] == "reconnect_failed" for state in received)
+        assert received[0].state < received[1].state
+    finally:
+        remove_trigger()
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize("seconds", PAUSE_TIMEOUT_OPTIONS.values())

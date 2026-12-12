@@ -52,6 +52,9 @@ The entity IDs below are the defaults for a fresh setup.
 - Pause timeout (`select.nordvpn_pause_timeout`) offers 5 minutes, 15 minutes,
   30 minutes, 1 hour, and 24 hours.  
   NordVPN resumes automatically when the pause timer expires.
+- Pause events (`event.nordvpn_pause`) report `reconnect_failed` when NordVPN
+  fails to reconnect automatically after the pause timer expires. In an
+  automation, use **Event received** and select **Automatic reconnection failed**.
 
 ### Destination selectors
 
@@ -190,7 +193,6 @@ data:
 
 ### Future development
 
-- Automation events for failed automatic reconnection after a pause.
 - Meshnet peer devices and status, local Meshnet details, peer refresh and
   removal, nickname editing, network permissions, peer selection for routing,
   and enrollment through invitations.

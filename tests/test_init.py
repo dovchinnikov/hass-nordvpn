@@ -131,13 +131,14 @@ async def test_native_flow_setup_reload_unload(hass, daemon, wait_until, monkeyp
     assert entry.state == ConfigEntryState.LOADED
     registry = entity_registry.async_get(hass)
     entities = entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 36
+    assert len(entities) == 37
     assert {entity.domain for entity in entities} == {
         "binary_sensor",
         "sensor",
         "switch",
         "select",
         "button",
+        "event",
     }
     assert len({entity.device_id for entity in entities}) == 1
     assert len(device_registry.async_get(hass).devices) == 1

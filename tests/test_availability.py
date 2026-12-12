@@ -48,7 +48,7 @@ async def test_every_enabled_entity_is_unavailable_during_daemon_loss(hass, daem
     await hass.async_block_till_done()
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
     entity_ids = {e.entity_id for e in entities}
-    assert len(entity_ids) == 36
+    assert len(entity_ids) == 37
     assert {e.entity_id for e in entities if e.domain == "binary_sensor"} == {"binary_sensor.nordvpn_daemon_update_available"}
     await wait_until(lambda: all(hass.states.get(e) is not None and hass.states.get(e).state != "unavailable" for e in entity_ids))
     controls = [hass.states.get(e.entity_id) for e in entities if e.domain in {"switch", "select"}]
