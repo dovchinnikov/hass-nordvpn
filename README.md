@@ -38,7 +38,8 @@ configuration directory, then restart Home Assistant.
 
 Open **Settings → Devices & services → Add integration → NordVPN** and enter
 the socket path as seen by Home Assistant. The default is
-`/run/nordvpn/nordvpnd.sock`. You can change it later under **Reconfigure**.
+`/run/nordvpn/nordvpnd.sock`. Use **NordVPN → Configure** to change the socket
+path and polling interval after setup.
 
 ## Features
 

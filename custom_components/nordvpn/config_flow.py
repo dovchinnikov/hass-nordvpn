@@ -12,7 +12,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
+    OptionsFlow,
 )
 from homeassistant.const import UnitOfTime
 from homeassistant.core import callback
@@ -27,12 +27,19 @@ from .const import (
     DOMAIN,
 )
 
-
 def _socket_path(value: str) -> str:
     """Normalize an absolute Unix path without blocking filesystem access."""
     if not value.startswith("/") or "\x00" in value:
         raise ValueError("An absolute Unix socket path is required")
     return posixpath.normpath(value)
+
+
+async def _async_validate_socket(socket_path: str) -> None:
+    client = NordVPNClient(socket_path)
+    try:
+        await client.async_get_state()
+    finally:
+        await client.async_close()
 
 
 class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -43,15 +50,8 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> NordVPNOptionsFlow:
-        """Expose monitoring options through HA's native configuration UI."""
+        """Expose the socket and monitoring settings through HA's options UI."""
         return NordVPNOptionsFlow()
-
-    async def _async_validate(self, socket_path: str) -> None:
-        client = NordVPNClient(socket_path)
-        try:
-            await client.async_get_state()
-        finally:
-            await client.async_close()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -66,7 +66,7 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(socket_path)
                 self._abort_if_unique_id_configured()
                 try:
-                    await self._async_validate(socket_path)
+                    await _async_validate_socket(socket_path)
                 except NordVPNConnectionError:
                     errors["base"] = "cannot_connect"
                 else:
@@ -92,7 +92,7 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
                     if other.entry_id != entry.entry_id and other.unique_id == socket_path:
                         return self.async_abort(reason="already_configured")
                 try:
-                    await self._async_validate(socket_path)
+                    await _async_validate_socket(socket_path)
                 except NordVPNConnectionError:
                     errors["base"] = "cannot_connect"
                 else:
@@ -108,25 +108,42 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class NordVPNOptionsFlow(OptionsFlowWithReload):
-    """Configure polling without changing the saved destination or VPN settings."""
+class NordVPNOptionsFlow(OptionsFlow):
+    """Configure the socket and monitoring interval."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
+        socket_input = entry.data[CONF_SOCKET_PATH]
+        poll_interval = entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    **self.config_entry.options,
-                    CONF_POLL_INTERVAL: user_input[CONF_POLL_INTERVAL],
-                }
-            )
+            socket_input = user_input[CONF_SOCKET_PATH]
+            poll_interval = user_input[CONF_POLL_INTERVAL]
+            try:
+                socket_path = _socket_path(socket_input)
+            except ValueError:
+                errors[CONF_SOCKET_PATH] = "invalid_socket_path"
+            else:
+                if socket_path != entry.data[CONF_SOCKET_PATH] and (error := await self._async_socket_error(socket_path)):
+                    errors[CONF_SOCKET_PATH] = error
+                if not errors:
+                    options = {**entry.options, CONF_POLL_INTERVAL: poll_interval}
+                    unique_id = socket_path if socket_path != entry.data[CONF_SOCKET_PATH] else entry.unique_id
+                    if self.hass.config_entries.async_update_entry(
+                        entry,
+                        data={**entry.data, CONF_SOCKET_PATH: socket_path},
+                        options=options,
+                        unique_id=unique_id,
+                    ):
+                        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                    return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="init",
+            errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_POLL_INTERVAL,
-                        default=self.config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
-                    ): selector.NumberSelector(
+                    vol.Required(CONF_SOCKET_PATH, default=socket_input): selector.TextSelector(),
+                    vol.Required(CONF_POLL_INTERVAL, default=poll_interval): selector.NumberSelector(
                         selector.NumberSelectorConfig(
                             min=1,
                             step=1,
@@ -137,3 +154,14 @@ class NordVPNOptionsFlow(OptionsFlowWithReload):
                 }
             ),
         )
+
+    async def _async_socket_error(self, socket_path: str) -> str | None:
+        try:
+            await _async_validate_socket(socket_path)
+        except NordVPNConnectionError:
+            return "cannot_connect"
+        # Check after validation so another flow cannot claim the socket during the read.
+        other = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, socket_path)
+        if other is not None and other is not self.config_entry:
+            return "already_configured"
+        return None

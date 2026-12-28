@@ -439,12 +439,20 @@
   "options": {
     "step": {
       "init": {
-        "title": "NordVPN options",
-        "description": "Choose how often to read RX bytes, TX bytes and uptime while connected. Connection state and settings continue to use push updates. Saving reloads the integration without changing the VPN connection.",
+        "title": "Configure NordVPN",
         "data": {
+          "socket_path": "Unix socket path",
           "poll_interval": "Polling interval, s"
+        },
+        "data_description": {
+          "poll_interval": "How often to read RX bytes, TX bytes and uptime while connected."
         }
       }
+    },
+    "error": {
+      "invalid_socket_path": "Enter an absolute Unix socket path.",
+      "cannot_connect": "Cannot reach the NordVPN daemon. Check that it is running, the socket path is correct, and Home Assistant has permission to access it.",
+      "already_configured": "This daemon socket is already configured."
     }
   }
 }

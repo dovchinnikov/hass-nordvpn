@@ -2,6 +2,7 @@
 
 """Native config flow validation without changing the VPN."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 import grpc
@@ -10,7 +11,7 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import AbortFlow, FlowResultType
 
 from custom_components.nordvpn.config_flow import NordVPNConfigFlow
-from custom_components.nordvpn.const import CONF_SOCKET_PATH
+from custom_components.nordvpn.const import CONF_POLL_INTERVAL, CONF_SOCKET_PATH
 
 
 def flow(hass):
@@ -109,8 +110,6 @@ async def test_normalizes_socket_path(hass, daemon):
 
 
 async def test_polling_options_reload_preserves_destination(hass, daemon, wait_until):
-    from custom_components.nordvpn.const import CONF_POLL_INTERVAL
-
     result = await hass.config_entries.flow.async_init(
         "nordvpn",
         context={"source": SOURCE_USER},
@@ -128,7 +127,7 @@ async def test_polling_options_reload_preserves_destination(hass, daemon, wait_u
 
     form = await hass.config_entries.options.async_init(entry.entry_id)
     assert form["type"] == FlowResultType.FORM
-    assert form["data_schema"]({}) == {CONF_POLL_INTERVAL: 1}
+    assert form["data_schema"]({}) == {CONF_SOCKET_PATH: daemon.socket_path, CONF_POLL_INTERVAL: 1}
     # Native form validation enforces the lower bound without saving/reloading.
     import voluptuous as vol
 
@@ -166,9 +165,45 @@ async def test_polling_options_reload_preserves_destination(hass, daemon, wait_u
         "Settings",
     ]
     form = await hass.config_entries.options.async_init(entry.entry_id)
-    assert form["data_schema"]({}) == {CONF_POLL_INTERVAL: 5}
+    assert form["data_schema"]({}) == {CONF_SOCKET_PATH: daemon.socket_path, CONF_POLL_INTERVAL: 5}
     # Resaving unchanged options does not reload the integration.
     result = await hass.config_entries.options.async_configure(form["flow_id"], {CONF_POLL_INTERVAL: 5})
     await hass.async_block_till_done()
     assert entry.runtime_data is coordinator
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_save_socket_and_polling_together_after_validation(hass, daemon):
+    setup = await hass.config_entries.flow.async_init(
+        "nordvpn",
+        context={"source": SOURCE_USER},
+        data={CONF_SOCKET_PATH: daemon.socket_path},
+    )
+    await hass.async_block_till_done()
+    entry = setup["result"]
+    coordinator = entry.runtime_data
+    socket_dir = Path(daemon.socket_path).parent
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    edits = {CONF_SOCKET_PATH: str(socket_dir / "missing.sock"), CONF_POLL_INTERVAL: 7}
+    result = await hass.config_entries.options.async_configure(form["flow_id"], edits)
+    assert result["errors"] == {CONF_SOCKET_PATH: "cannot_connect"}
+    assert entry.data == {CONF_SOCKET_PATH: daemon.socket_path}
+    assert entry.options == {}
+    assert entry.runtime_data is coordinator
+
+    new_daemon = type(daemon)(str(socket_dir / "alternate.sock"))
+    await new_daemon.async_start()
+    try:
+        edits[CONF_SOCKET_PATH] = new_daemon.socket_path
+        result = await hass.config_entries.options.async_configure(form["flow_id"], edits)
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert entry.data == {CONF_SOCKET_PATH: new_daemon.socket_path}
+        assert entry.unique_id == new_daemon.socket_path
+        assert entry.options == {CONF_POLL_INTERVAL: 7}
+        assert entry.runtime_data is not coordinator
+        assert entry.runtime_data.monitoring.update_interval.total_seconds() == 7
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    finally:
+        await new_daemon.server.stop(0)
+        await new_daemon.server.wait_for_termination()
