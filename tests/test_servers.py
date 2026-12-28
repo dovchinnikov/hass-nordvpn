@@ -233,7 +233,6 @@ async def test_dedicated_ip_uses_only_existing_assignments(hass, daemon, wait_un
     specialty = NordVPNServerSelect(coordinator, specialty=True)
     server_select = NordVPNServerSelect(coordinator, specialty=False)
     await wait_until(lambda: "dedicated_ip" in specialty.options)
-    assert "dedicated_ip_server_ids" not in coordinator.data.account.attributes()
     await select(hass, "country", "Germany")
     await select(hass, "specialty_server", "dedicated_ip")
     assert server_select.options == ["Automatic", "nl2"]

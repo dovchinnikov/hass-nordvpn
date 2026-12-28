@@ -271,7 +271,7 @@ class NordVPNSensor(NordVPNValueSensor):
 
 
 class NordVPNAccountSensor(NordVPNValueSensor):
-    """Login state and non-secret account details from snapshots and events."""
+    """Report whether the daemon is logged in."""
 
     _attr_translation_key = "account"
     _attr_icon = "mdi:account-check"
@@ -289,10 +289,3 @@ class NordVPNAccountSensor(NordVPNValueSensor):
         if logged_in is None:
             return None
         return "logged_in" if logged_in else "logged_out"
-
-    @property
-    def extra_state_attributes(self) -> dict[str, str | None]:
-        account = self.coordinator.data.account
-        if not self.coordinator.data.logged_in or account is None:
-            return {}
-        return {key: value for key, value in account.attributes().items() if value is not None}

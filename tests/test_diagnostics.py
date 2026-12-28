@@ -2,7 +2,10 @@
 
 """Account/version snapshots, reactive events and unavailable sensor states."""
 
+from html import unescape
+
 import grpc
+import probatio
 import pytest
 
 from custom_components.nordvpn._daemon_models import ConnectionState, NordVPNStatus
@@ -27,16 +30,7 @@ async def test_initial_diagnostics_and_metadata(hass, entry, client, daemon, wai
     login = NordVPNAccountSensor(coordinator)
     version = coordinator.data.version
     assert login.native_value == "logged_in"
-    assert login.extra_state_attributes == {
-        "email": "owner@example.test",
-        "username": "owner",
-        "subscription_status": "active",
-        "subscription_expires_at": "2027-12-01T00:00:00Z",
-        "mfa_status": "enabled",
-        "created_on": "2020-01-01T00:00:00Z",
-        "dedicated_ip_status": "inactive",
-        "dedicated_server_status": "inactive",
-    }
+    assert login.extra_state_attributes is None
     assert version is not None and version.version == "6.2.0"
     assert not version.update_available
     assert coordinator.subscription_available and coordinator.last_update_success
@@ -54,23 +48,23 @@ async def test_logged_out_snapshot_never_requests_account(hass, entry, client, d
     await wait_until(lambda: coordinator.data.logged_in is False)
     login = NordVPNAccountSensor(coordinator)
     assert login.native_value == "logged_out" and login.available
-    assert login.extra_state_attributes == {}
+    assert coordinator.data.account is None
     assert "AccountInfo" not in daemon.calls
     await coordinator.async_shutdown()
 
 
-async def test_logout_clears_attributes_immediately_and_login_refreshes_them(hass, entry, client, daemon, wait_until):
+async def test_logout_clears_account_details_immediately_and_login_refreshes_them(hass, entry, client, daemon, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
     login = NordVPNAccountSensor(coordinator)
     reads = daemon.calls.count("IsLoggedIn")
     daemon.push_login(False)
     await wait_until(lambda: login.native_value == "logged_out")
-    assert login.extra_state_attributes == {}
+    assert coordinator.data.account is None
     assert daemon.calls.count("IsLoggedIn") == reads
     daemon.account_details["email"] = "new@example.test"
     daemon.push_login(True)
-    await wait_until(lambda: login.extra_state_attributes.get("email") == "new@example.test")
+    await wait_until(lambda: coordinator.data.account is not None and coordinator.data.account.email == "new@example.test")
     assert login.native_value == "logged_in"
     await coordinator.async_shutdown()
 
@@ -103,7 +97,7 @@ async def test_completed_stale_account_read_does_not_overwrite_logout(hass, entr
     await coordinator.async_shutdown()
 
 
-async def test_subscription_event_refreshes_account_attributes(hass, entry, client, daemon, wait_until):
+async def test_subscription_event_refreshes_account_details(hass, entry, client, daemon, wait_until):
     coordinator = NordVPNCoordinator(hass, entry, client)
     await ready(coordinator, wait_until)
     daemon.account_details["mfa_status"] = pb.DISABLED
@@ -150,7 +144,7 @@ async def test_daemon_loss_marks_entities_unavailable_and_recovers(hass, entry, 
     await wait_until(
         lambda: coordinator.data.logged_in is False and coordinator.data.version is not None and coordinator.data.version.version == "6.2.1"
     )
-    assert login.extra_state_attributes == {}
+    assert coordinator.data.account is None
     assert coordinator.data.version is not None
     await coordinator.async_shutdown()
 
@@ -169,7 +163,7 @@ async def test_diagnostic_failures_are_isolated(hass, entry, client, daemon, wai
     if kind == "login":
         assert not login.available and version is not None
     elif kind == "account":
-        assert login.available and login.extra_state_attributes == {} and version is not None
+        assert login.available and coordinator.data.account is None and version is not None
     else:
         assert login.available and version is None
     await coordinator.async_shutdown()
@@ -278,11 +272,13 @@ async def test_native_ha_unavailable_states_and_diagnostic_entities(hass, daemon
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_account_default_id_and_translated_attributes(hass, daemon, wait_until):
+async def test_account_details_are_read_only_and_absent_from_sensor_state(hass, daemon, wait_until):
     from homeassistant import config_entries
-    from homeassistant.helpers import entity_registry, translation
+    from homeassistant.data_entry_flow import FlowResultType
+    from homeassistant.helpers import config_validation, entity_registry, translation
 
     daemon.account_details.update(
+        username="owner <profile & info>",
         last_dedicated_ip_expires_at="2027-10-01T00:00:00Z",
         dedicated_servers_service_expires_at="2027-11-01T00:00:00Z",
     )
@@ -294,40 +290,54 @@ async def test_account_default_id_and_translated_attributes(hass, daemon, wait_u
     entry = result["result"]
     await hass.async_block_till_done()
     entity_id = "sensor.nordvpn_account"
-    await wait_until(lambda: "email" in hass.states.get(entity_id).attributes)
-    assert hass.states.get(entity_id).name == "NordVPN Account"
+    coordinator = entry.runtime_data
+    await wait_until(lambda: coordinator.data.account is not None)
+    login = hass.states.get(entity_id)
+    assert login.name == "NordVPN Account"
+    assert login.state == "logged_in"
     assert hass.states.get("sensor.nordvpn_login_status") is None
     registry = entity_registry.async_get(hass)
     assert registry.async_get(entity_id).unique_id == f"{entry.entry_id}_login_status"
     assert registry.async_get(entity_id).translation_key == "account"
-    translations = await translation.async_get_translations(hass, "en", "entity", {"nordvpn"})
-    labels = {
-        "email": "Account Email",
-        "username": "Account Username",
-        "subscription_status": "Account Subscription status",
-        "subscription_expires_at": "Account Subscription expires at",
-        "mfa_status": "Account MFA status",
-        "created_on": "Account Created on",
-        "dedicated_ip_status": "Account Dedicated IP status",
-        "dedicated_ip_expires_at": "Account Dedicated IP expires at",
-        "dedicated_server_status": "Account Dedicated server status",
-        "dedicated_server_expires_at": "Account Dedicated server expires at",
+    expected_details = {
+        "email": "owner@example.test",
+        "username": "owner <profile & info>",
+        "mfa_status": "enabled",
+        "created_on": "2020-01-01T00:00:00Z",
+        "subscription_status": "active",
+        "subscription_expires_at": "2027-12-01T00:00:00Z",
+        "dedicated_ip_status": "inactive",
+        "dedicated_ip_expires_at": "2027-10-01T00:00:00Z",
+        "dedicated_server_status": "inactive",
+        "dedicated_server_expires_at": "2027-11-01T00:00:00Z",
     }
-    attributes = hass.states.get(entity_id).attributes
-    for key, label in labels.items():
-        assert key in attributes
-        assert translations[f"component.nordvpn.entity.sensor.account.state_attributes.{key}.name"] == label
-    assert attributes["mfa_status"] == "enabled"
-    assert attributes["dedicated_ip_status"] == "inactive"
-    for key in [
-        "subscription_status",
-        "dedicated_ip_status",
-        "dedicated_server_status",
-    ]:
-        for value in ["active", "inactive"]:
-            assert translations[f"component.nordvpn.entity.sensor.account.state_attributes.{key}.state.{value}"] == value.capitalize()
-    assert translations["component.nordvpn.entity.sensor.account.state_attributes.mfa_status.state.enabled"] == "Enabled"
-    assert translations["component.nordvpn.entity.sensor.account.state_attributes.mfa_status.state.disabled"] == "Disabled"
+    assert not expected_details.keys() & login.attributes.keys()
+    options = dict(entry.options)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["type"] == FlowResultType.FORM
+    fields = probatio.to_field_list(form["data_schema"], custom_serializer=config_validation.custom_serializer)
+    assert [field["name"] for field in fields] == ["socket_path", "poll_interval"]
+    translations = await translation.async_get_translations(hass, "en", "options", {"nordvpn"})
+    label_prefix = "component.nordvpn.options.step.init.sections.account.data"
+    details = form["description_placeholders"]["account_details"]
+    assert details.startswith("<details open><summary><strong>Account details</strong></summary>")
+    rows = details.split("<div>")[1].removesuffix("</div></details>").split("<br>")
+    assert [unescape(row) for row in rows] == [
+        f"{translations[f'{label_prefix}.{field}']}: {value}"
+        for field, value in expected_details.items()
+    ]
+    assert "<profile & info>" not in details
+    hass.config_entries.options.async_abort(form["flow_id"])
+
+    daemon.push_login(False)
+    await wait_until(lambda: hass.states.get(entity_id).state == "logged_out")
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    details = form["description_placeholders"]["account_details"]
+    rows = details.split("<div>")[1].removesuffix("</div></details>").split("<br>")
+    assert rows == [f"{translations[f'{label_prefix}.{field}']}: —" for field in expected_details]
+    hass.config_entries.options.async_abort(form["flow_id"])
+    assert entry.options == options
+    assert entry.runtime_data is coordinator
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

@@ -226,54 +226,6 @@
         "state": {
           "logged_in": "Logged in",
           "logged_out": "Logged out"
-        },
-        "state_attributes": {
-          "email": {
-            "name": "Account Email"
-          },
-          "username": {
-            "name": "Account Username"
-          },
-          "subscription_status": {
-            "name": "Account Subscription status",
-            "state": {
-              "active": "Active",
-              "inactive": "Inactive"
-            }
-          },
-          "subscription_expires_at": {
-            "name": "Account Subscription expires at"
-          },
-          "mfa_status": {
-            "name": "Account MFA status",
-            "state": {
-              "enabled": "Enabled",
-              "disabled": "Disabled"
-            }
-          },
-          "created_on": {
-            "name": "Account Created on"
-          },
-          "dedicated_ip_status": {
-            "name": "Account Dedicated IP status",
-            "state": {
-              "active": "Active",
-              "inactive": "Inactive"
-            }
-          },
-          "dedicated_ip_expires_at": {
-            "name": "Account Dedicated IP expires at"
-          },
-          "dedicated_server_status": {
-            "name": "Account Dedicated server status",
-            "state": {
-              "active": "Active",
-              "inactive": "Inactive"
-            }
-          },
-          "dedicated_server_expires_at": {
-            "name": "Account Dedicated server expires at"
-          }
         }
       }
     },
@@ -445,7 +397,24 @@
           "poll_interval": "Polling interval, s"
         },
         "data_description": {
-          "poll_interval": "How often to read RX bytes, TX bytes and uptime while connected."
+          "poll_interval": "How often to read RX bytes, TX bytes and uptime while connected.\n\n{account_details}"
+        },
+        "sections": {
+          "account": {
+            "name": "Account details",
+            "data": {
+              "email": "Email",
+              "username": "Username",
+              "mfa_status": "Multi-factor authentication",
+              "created_on": "Account created",
+              "subscription_status": "Subscription status",
+              "subscription_expires_at": "Subscription expires",
+              "dedicated_ip_status": "Dedicated IP status",
+              "dedicated_ip_expires_at": "Dedicated IP expires",
+              "dedicated_server_status": "Dedicated Server status",
+              "dedicated_server_expires_at": "Dedicated Server expires"
+            }
+          }
         }
       }
     },

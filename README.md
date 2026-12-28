@@ -102,8 +102,9 @@ connected and is configurable in the integration options.
 
 ### Diagnostics
 
-- Account (`sensor.nordvpn_account`) shows login status. Subscription details
-  are available in its attributes.
+- Account (`sensor.nordvpn_account`) shows login status. Home Assistant admins
+  can view account and subscription details below the socket and polling settings
+  in the **NordVPN → Configure** dialog.
 - Daemon update available (`binary_sensor.nordvpn_daemon_update_available`)
   indicates whether a daemon update is available.
 

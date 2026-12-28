@@ -1,10 +1,11 @@
 # GPLv3; attribution terms: see NOTICE.md.
 
-"""UI configuration for the NordVPN socket and monitoring interval."""
+"""UI configuration and read-only account details for NordVPN."""
 
 from __future__ import annotations
 
 import posixpath
+from html import escape
 from typing import Any
 
 import voluptuous as vol
@@ -16,7 +17,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import UnitOfTime
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import selector, translation
 
 from ._transport import NordVPNClient, NordVPNConnectionError
 from .const import (
@@ -26,6 +27,20 @@ from .const import (
     DEFAULT_SOCKET_PATH,
     DOMAIN,
 )
+
+_ACCOUNT_DETAIL_FIELDS = (
+    "email",
+    "username",
+    "mfa_status",
+    "created_on",
+    "subscription_status",
+    "subscription_expires_at",
+    "dedicated_ip_status",
+    "dedicated_ip_expires_at",
+    "dedicated_server_status",
+    "dedicated_server_expires_at",
+)
+
 
 def _socket_path(value: str) -> str:
     """Normalize an absolute Unix path without blocking filesystem access."""
@@ -50,7 +65,7 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> NordVPNOptionsFlow:
-        """Expose the socket and monitoring settings through HA's options UI."""
+        """Expose settings and account details through HA's options UI."""
         return NordVPNOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -109,7 +124,7 @@ class NordVPNConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class NordVPNOptionsFlow(OptionsFlow):
-    """Configure the socket and monitoring interval."""
+    """Configure the socket and polling alongside read-only account details."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
@@ -153,6 +168,7 @@ class NordVPNOptionsFlow(OptionsFlow):
                     ),
                 }
             ),
+            description_placeholders={"account_details": await self._async_account_details()},
         )
 
     async def _async_socket_error(self, socket_path: str) -> str | None:
@@ -165,3 +181,18 @@ class NordVPNOptionsFlow(OptionsFlow):
         if other is not None and other is not self.config_entry:
             return "already_configured"
         return None
+
+    async def _async_account_details(self) -> str:
+        labels = await translation.async_get_translations(self.hass, self.hass.config.language, "options", {DOMAIN})
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        account = None
+        if coordinator is not None and coordinator.last_update_success and coordinator.data.logged_in:
+            account = coordinator.data.account
+        label_prefix = f"component.{DOMAIN}.options.step.init.sections.account"
+        title = escape(labels[f"{label_prefix}.name"])
+        rows = []
+        for field in _ACCOUNT_DETAIL_FIELDS:
+            label = escape(labels[f"{label_prefix}.data.{field}"])
+            value = " ".join((getattr(account, field, None) or "—").splitlines())
+            rows.append(f"{label}: {escape(value)}")
+        return f"<details open><summary><strong>{title}</strong></summary><div>{'<br>'.join(rows)}</div></details>"

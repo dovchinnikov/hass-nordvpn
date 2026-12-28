@@ -3,7 +3,7 @@
 """Data and protobuf conversions shared by the NordVPN daemon integration."""
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from time import monotonic
@@ -339,7 +339,7 @@ _MFA_STATUSES = {
 
 @dataclass(frozen=True)
 class NordVPNAccount:
-    """Non-secret account metadata and assigned server IDs for destination choice."""
+    """Account details and assigned server IDs for destination choice."""
 
     email: str | None
     username: str | None
@@ -370,11 +370,6 @@ class NordVPNAccount:
                 server_id for allocation in account.dedicated_ip_services for server_id in allocation.server_ids if server_id > 0
             ),
         )
-
-    def attributes(self) -> dict[str, str | None]:
-        attributes = asdict(self)
-        attributes.pop("dedicated_ip_server_ids")
-        return attributes
 
 
 @dataclass(frozen=True)
