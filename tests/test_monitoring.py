@@ -80,14 +80,9 @@ async def test_optional_sensors_and_status_attributes(hass, entry, client, conne
     await coordinator.async_shutdown()
 
 
-async def test_status_metadata_and_pause_countdown(hass, connected, wait_until, monkeypatch):
+async def test_status_metadata_and_pause_timestamp(hass, connected, wait_until):
     from homeassistant import config_entries
 
-    from custom_components.nordvpn import _daemon_models, sensor
-
-    now = 100.0
-    monkeypatch.setattr(_daemon_models, "monotonic", lambda: now)
-    monkeypatch.setattr(sensor, "monotonic", lambda: now)
     connected.details.update(
         country_code="NL",
         parameters=pb.ConnectionParameters(
@@ -108,6 +103,7 @@ async def test_status_metadata_and_pause_countdown(hass, connected, wait_until, 
         data={"socket_path": connected.socket_path},
     )
     await hass.async_block_till_done()
+    entry = result["result"]
 
     def status():
         return hass.states.get("sensor.nordvpn_connection")
@@ -135,22 +131,23 @@ async def test_status_metadata_and_pause_countdown(hass, connected, wait_until, 
     connected.push_state(pb.PAUSED)
     await wait_until(lambda: status().state == "paused")
     assert status().attributes["paused_at"] == "2026-01-01T00:00:00+00:00"
-    assert status().attributes["pause_remaining_duration"] == 5
+    assert "pause_remaining_duration" not in status().attributes
+    assert "paused_at" not in status().state_info["unrecorded_attributes"]
     assert "ech" not in status().attributes
     assert not metadata.keys() & status().attributes.keys()
 
-    status_calls = connected.calls.count("Status")
-    now = 106.0
-    await wait_until(lambda: status().attributes["pause_remaining_duration"] == 0)
-    assert status().state == "paused"
-    assert connected.calls.count("Status") == status_calls
+    revision = entry.runtime_data.connection_revision
+    last_updated = status().last_updated
+    connected.details["pause_remaining_duration_sec"] = 4
+    connected.push_state(pb.PAUSED)
+    await wait_until(lambda: entry.runtime_data.connection_revision > revision)
+    assert status().last_updated == last_updated
 
     connected.details["ech"] = True
     connected.push_state(pb.CONNECTED)
     await wait_until(lambda: status().attributes.get("ech") is True)
     assert "paused_at" not in status().attributes
-    assert "pause_remaining_duration" not in status().attributes
-    await hass.config_entries.async_unload(result["result"].entry_id)
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_status_metadata_and_optional_measurement_polling(hass, connected, wait_until):

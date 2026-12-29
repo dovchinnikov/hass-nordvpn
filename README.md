@@ -83,6 +83,9 @@ an active Dedicated Server service and NordLynx with Post-quantum VPN disabled.
 While connected, Status also shows the readings below as attributes when NordVPN
 provides them. Their individual sensors are disabled by default.
 
+While paused, Status exposes the pause start time as `paused_at` when the
+daemon provides it. The value is an ISO 8601 timestamp in UTC.
+
 - Connection country (`sensor.nordvpn_connection_country`)
 - Connection city (`sensor.nordvpn_connection_city`)
 - Connection server (`sensor.nordvpn_connection_server`)

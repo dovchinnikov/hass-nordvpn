@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from time import monotonic
 from typing import Self
 
 from ._proto import nordvpn_pb2 as pb
@@ -110,7 +109,6 @@ class NordVPNStatus:
     is_mesh_peer: bool | None = None
     ech: bool | None = None
     paused_at: datetime | None = None
-    pause_deadline: float | None = None
 
     @classmethod
     def from_proto(cls, status: pb.StatusResponse) -> Self:
@@ -120,11 +118,7 @@ class NordVPNStatus:
                 paused_at = status.paused_at.ToDatetime(tzinfo=UTC)
             except ValueError:
                 return cls(state=state)
-            return cls(
-                state=state,
-                paused_at=paused_at,
-                pause_deadline=monotonic() + status.pause_remaining_duration_sec,
-            )
+            return cls(state=state, paused_at=paused_at)
         if state != ConnectionState.CONNECTED:
             # Never retain the previous server or present inactive tunnel counters.
             return cls(state=state)

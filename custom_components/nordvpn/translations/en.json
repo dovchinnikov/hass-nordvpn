@@ -164,9 +164,6 @@
           "paused_at": {
             "name": "Pause started at"
           },
-          "pause_remaining_duration": {
-            "name": "Pause remaining duration, s"
-          },
           "ech": {
             "name": "Connection Encrypted Client Hello"
           },
