@@ -224,7 +224,7 @@ data:
 
 ## Development
 
-Tested with Home Assistant 2026.12.2 and NordVPN Linux 6.2.0.
+Tested with Home Assistant Container 2026.12.2 and NordVPN Linux 6.2.1.
 
 Use Python 3.14.2 or newer; development is tested with Python 3.14.10. Install
 the development dependencies from the repository root:
