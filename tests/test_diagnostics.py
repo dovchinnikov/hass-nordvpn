@@ -200,9 +200,11 @@ async def test_zero_measurements_are_available(hass, entry, client):
     coordinator = NordVPNCoordinator(hass, entry, client)
     coordinator.async_set_updated_data(NordVPNData(NordVPNStatus(ConnectionState.CONNECTED), NordVPNSettings("NordLynx")))
     coordinator.monitoring.async_set_updated_data(NordVPNMeasurements(0, 0, 0))
-    sensor = NordVPNSensor(coordinator, next(item for item in SENSORS if item.key == "status"))
-    assert sensor.available
-    assert sensor.extra_state_attributes == {"tx_bytes": 0, "rx_bytes": 0, "uptime": 0}
+    for description in SENSORS:
+        if description.monitoring:
+            sensor = NordVPNSensor(coordinator, description)
+            assert sensor.available
+            assert sensor.native_value == 0
     await coordinator.async_shutdown()
 
 

@@ -93,6 +93,10 @@ provides them. Their individual sensors are disabled by default.
 - Connection protocol (`sensor.nordvpn_connection_protocol`) shows UDP or TCP
   transport when available.
 - Connection post-quantum VPN (`sensor.nordvpn_connection_post_quantum_vpn`)
+
+Byte totals and uptime are available through these sensors, also disabled by
+default.
+
 - Connection RX bytes (`sensor.nordvpn_connection_rx_bytes`)
 - Connection TX bytes (`sensor.nordvpn_connection_tx_bytes`)
 - Connection uptime (`sensor.nordvpn_connection_uptime`)

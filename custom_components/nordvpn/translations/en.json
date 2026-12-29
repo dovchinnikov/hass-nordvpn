@@ -154,15 +154,6 @@
           "server": {
             "name": "Connection server"
           },
-          "tx_bytes": {
-            "name": "Connection TX bytes"
-          },
-          "rx_bytes": {
-            "name": "Connection RX bytes"
-          },
-          "uptime": {
-            "name": "Connection uptime, s"
-          },
           "post_quantum_vpn": {
             "name": "Connection post-quantum VPN",
             "state": {

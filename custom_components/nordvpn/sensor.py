@@ -4,7 +4,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from math import ceil, floor
+from math import ceil
 from time import monotonic
 from typing import Any, ClassVar
 
@@ -181,11 +181,10 @@ class NordVPNSensor(NordVPNValueSensor):
             self.entity_id = "sensor.nordvpn_connection"
 
     async def async_added_to_hass(self) -> None:
-        """Keep Status attributes current even when optional sensors are disabled."""
+        """Start the Status pause countdown if the connection is paused."""
         await super().async_added_to_hass()
         if self.entity_description.key == "status":
             self.async_on_remove(self._async_stop_pause_countdown)
-            self.async_on_remove(self.coordinator.monitoring.async_add_listener(self._handle_coordinator_update))
             self._async_schedule_pause_tick()
 
     @callback
@@ -253,13 +252,6 @@ class NordVPNSensor(NordVPNValueSensor):
             "is_mesh_peer": status.is_mesh_peer,
             "ech": status.ech,
         }
-        monitoring = self.coordinator.monitoring
-        if monitoring.last_update_success and monitoring.data.connection_revision == self.coordinator.connection_revision:
-            attributes.update(
-                tx_bytes=monitoring.data.tx_bytes,
-                rx_bytes=monitoring.data.rx_bytes,
-                uptime=(floor(monitoring.data.uptime) if monitoring.data.uptime is not None else None),
-            )
         return {key: value for key, value in attributes.items() if value is not None}
 
     @property
